@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+coverage/
+# Local video storage (masters, HLS renditions, rendered clips)
+storage/
+apps/api/storage/
