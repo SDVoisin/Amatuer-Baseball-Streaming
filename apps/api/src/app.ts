@@ -1,0 +1,74 @@
+import cookie from "@fastify/cookie";
+import cors from "@fastify/cors";
+import Fastify from "fastify";
+import { ZodError } from "zod";
+import { GameLogError } from "@diamond/shared";
+import { HttpError, SESSION_COOKIE, userFromSession } from "./auth.js";
+import { config } from "./config.js";
+import type { Db } from "./db/client.js";
+import { assetRoutes } from "./routes/assets.js";
+import { authRoutes } from "./routes/auth.js";
+import { clipRoutes } from "./routes/clips.js";
+import { gameRoutes } from "./routes/games.js";
+import { leagueRoutes } from "./routes/league.js";
+import { logRoutes } from "./routes/log.js";
+import { mediaRoutes } from "./routes/media.js";
+import { playerRoutes } from "./routes/players.js";
+import { playlistRoutes } from "./routes/playlists.js";
+import { shareRoutes } from "./routes/share.js";
+
+export interface AppDeps {
+  db: Db;
+  /** Wake the job worker after enqueueing (optional). */
+  pokeWorker?: () => void;
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    deps: AppDeps;
+  }
+}
+
+export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
+  const app = Fastify({
+    logger: opts.logger ?? false,
+    // Upload chunks arrive as raw bodies; allow up to 64 MB per chunk.
+    bodyLimit: 64 * 1024 * 1024,
+  });
+  app.decorate("deps", deps);
+  await app.register(cookie, { secret: config.sessionSecret });
+  await app.register(cors, { origin: config.webOrigin, credentials: true });
+
+  // Raw upload chunks are streamed straight to disk.
+  app.addContentTypeParser("application/octet-stream", (_req, payload, done) => done(null, payload));
+
+  app.decorateRequest("user", null);
+  app.addHook("onRequest", async (req) => {
+    req.user = await userFromSession(deps.db, req.cookies[SESSION_COOKIE]);
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.message });
+    if (err instanceof ZodError) {
+      return reply.status(400).send({ error: "Invalid request", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
+    }
+    if (err instanceof GameLogError) return reply.status(422).send({ error: err.message, entryId: err.entryId });
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status < 500) return reply.status(status).send({ error: (err as Error).message });
+    req.log.error(err);
+    return reply.status(500).send({ error: "Something went wrong" });
+  });
+
+  app.get("/api/health", async () => ({ ok: true }));
+  await app.register(authRoutes);
+  await app.register(leagueRoutes);
+  await app.register(gameRoutes);
+  await app.register(logRoutes);
+  await app.register(assetRoutes);
+  await app.register(clipRoutes);
+  await app.register(playerRoutes);
+  await app.register(playlistRoutes);
+  await app.register(shareRoutes);
+  await app.register(mediaRoutes);
+  return app;
+}

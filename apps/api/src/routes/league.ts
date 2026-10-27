@@ -1,0 +1,205 @@
+/**
+ * League structure: leagues, seasons, teams, fields, players and rosters.
+ */
+import { and, asc, eq, ilike, inArray, or } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { HttpError, canSeePrivateDetails, isStaff, linkedPlayerIds, requireRole, requireUser, visibleTeamIds } from "../auth.js";
+import { schema as s } from "../db/client.js";
+
+const uuid = z.string().uuid();
+const idParam = z.object({ id: uuid });
+
+const playerBody = z.object({
+  firstName: z.string().min(1),
+  lastName: z.string().min(1),
+  birthDate: z.string().date().nullish(),
+  bats: z.enum(["L", "R", "S"]).nullish(),
+  throws: z.enum(["L", "R"]).nullish(),
+  primaryPosition: z.string().max(4).nullish(),
+  positions: z.array(z.string().max(4)).nullish(),
+  gradYear: z.number().int().min(2000).max(2100).nullish(),
+  heightIn: z.number().int().min(36).max(96).nullish(),
+  weightLb: z.number().int().min(50).max(400).nullish(),
+  school: z.string().nullish(),
+  hometown: z.string().nullish(),
+  bio: z.string().max(2000).nullish(),
+});
+
+/** Public-safe view of a player: hides a minor's private details from people who shouldn't see them. */
+export function publicPlayer(p: typeof s.players.$inferSelect, showPrivate: boolean) {
+  const { birthDate, school, hometown, consentAt, consentVersion, ...rest } = p;
+  return showPrivate ? { ...rest, birthDate, school, hometown, consentAt, consentVersion } : rest;
+}
+
+export async function leagueRoutes(app: FastifyInstance) {
+  const { db } = app.deps;
+
+  // ── Leagues and seasons ──
+  app.get("/api/leagues", async (req) => {
+    requireUser(req);
+    const leagues = await db.select().from(s.leagues).orderBy(asc(s.leagues.name));
+    const seasons = await db.select().from(s.seasons).orderBy(asc(s.seasons.year));
+    return { leagues: leagues.map((l) => ({ ...l, seasons: seasons.filter((x) => x.leagueId === l.id) })) };
+  });
+
+  app.post("/api/leagues", async (req) => {
+    requireRole(req, "admin");
+    const body = z.object({ name: z.string().min(1) }).parse(req.body);
+    const [l] = await db.insert(s.leagues).values(body).returning();
+    return { league: l };
+  });
+
+  app.post("/api/seasons", async (req) => {
+    requireRole(req, "admin");
+    const body = z
+      .object({
+        leagueId: uuid,
+        name: z.string().min(1),
+        year: z.number().int(),
+        inningsPerGame: z.number().int().min(1).max(12).default(7),
+        clipRules: z.record(z.string(), z.number()).nullish(),
+      })
+      .parse(req.body);
+    const [season] = await db.insert(s.seasons).values(body).returning();
+    return { season };
+  });
+
+  app.get("/api/seasons/:id", async (req) => {
+    requireUser(req);
+    const { id } = idParam.parse(req.params);
+    const [season] = await db.select().from(s.seasons).where(eq(s.seasons.id, id));
+    if (!season) throw new HttpError(404, "Season not found");
+    const teams = await db.select().from(s.teams).where(eq(s.teams.seasonId, id)).orderBy(asc(s.teams.name));
+    const fields = await db.select().from(s.fields).where(eq(s.fields.leagueId, season.leagueId)).orderBy(asc(s.fields.name));
+    return { season, teams, fields };
+  });
+
+  // ── Teams and rosters ──
+  app.post("/api/teams", async (req) => {
+    requireRole(req, "admin");
+    const body = z
+      .object({ seasonId: uuid, name: z.string().min(1), shortName: z.string().min(1).max(6), color: z.string().nullish() })
+      .parse(req.body);
+    const [team] = await db.insert(s.teams).values(body).returning();
+    return { team };
+  });
+
+  app.get("/api/teams/:id", async (req) => {
+    const user = requireUser(req);
+    const { id } = idParam.parse(req.params);
+    const visible = await visibleTeamIds(db, user);
+    if (visible !== "all" && !visible.includes(id)) throw new HttpError(403, "You don't have access to this team");
+    const [team] = await db.select().from(s.teams).where(eq(s.teams.id, id));
+    if (!team) throw new HttpError(404, "Team not found");
+    const roster = await db
+      .select({ entry: s.rosterEntries, player: s.players })
+      .from(s.rosterEntries)
+      .innerJoin(s.players, eq(s.players.id, s.rosterEntries.playerId))
+      .where(eq(s.rosterEntries.teamId, id))
+      .orderBy(asc(s.players.lastName));
+    const mine = await linkedPlayerIds(db, user.id);
+    return {
+      team,
+      roster: roster.map((r) => ({
+        rosterId: r.entry.id,
+        jerseyNumber: r.entry.jerseyNumber,
+        player: publicPlayer(r.player, isStaff(user) || mine.includes(r.player.id)),
+      })),
+    };
+  });
+
+  app.post("/api/teams/:id/roster", async (req) => {
+    requireRole(req, "coach", "operator");
+    const { id } = idParam.parse(req.params);
+    const body = z.object({ playerId: uuid, jerseyNumber: z.string().max(3).nullish() }).parse(req.body);
+    const [entry] = await db
+      .insert(s.rosterEntries)
+      .values({ teamId: id, ...body })
+      .onConflictDoUpdate({ target: [s.rosterEntries.teamId, s.rosterEntries.playerId], set: { jerseyNumber: body.jerseyNumber } })
+      .returning();
+    return { entry };
+  });
+
+  app.delete("/api/roster/:id", async (req) => {
+    requireRole(req, "coach", "operator");
+    const { id } = idParam.parse(req.params);
+    await db.delete(s.rosterEntries).where(eq(s.rosterEntries.id, id));
+    return { ok: true };
+  });
+
+  // ── Fields ──
+  app.post("/api/fields", async (req) => {
+    requireRole(req, "admin");
+    const body = z
+      .object({ leagueId: uuid, name: z.string().min(1), address: z.string().nullish(), notes: z.string().nullish() })
+      .parse(req.body);
+    const [field] = await db.insert(s.fields).values(body).returning();
+    return { field };
+  });
+
+  // ── Players ──
+  app.get("/api/players", async (req) => {
+    const user = requireUser(req);
+    const q = z.object({ search: z.string().optional(), teamId: uuid.optional() }).parse(req.query);
+    const visible = await visibleTeamIds(db, user);
+    const conds = [];
+    if (q.search) {
+      conds.push(or(ilike(s.players.firstName, `%${q.search}%`), ilike(s.players.lastName, `%${q.search}%`)));
+    }
+    let teamFilter: string[] | null = q.teamId ? [q.teamId] : null;
+    if (visible !== "all") teamFilter = (teamFilter ?? visible).filter((t) => visible.includes(t));
+    if (teamFilter) {
+      if (!teamFilter.length) return { players: [] };
+      const ids = await db
+        .select({ id: s.rosterEntries.playerId })
+        .from(s.rosterEntries)
+        .where(inArray(s.rosterEntries.teamId, teamFilter));
+      if (!ids.length) return { players: [] };
+      conds.push(inArray(s.players.id, [...new Set(ids.map((r) => r.id))]));
+    }
+    const rows = await db
+      .select()
+      .from(s.players)
+      .where(conds.length ? and(...conds) : undefined)
+      .orderBy(asc(s.players.lastName), asc(s.players.firstName))
+      .limit(500);
+    return { players: rows.map((p) => publicPlayer(p, isStaff(user))) };
+  });
+
+  app.post("/api/players", async (req) => {
+    requireRole(req, "coach", "operator");
+    const body = playerBody.parse(req.body);
+    const [player] = await db.insert(s.players).values(body).returning();
+    return { player };
+  });
+
+  app.patch("/api/players/:id", async (req) => {
+    const user = requireUser(req);
+    const { id } = idParam.parse(req.params);
+    const mine = await linkedPlayerIds(db, user.id);
+    const isGuardian = user.role === "parent" && mine.includes(id);
+    const isSelf = user.role === "player" && mine.includes(id);
+    if (!isStaff(user) && !isGuardian && !isSelf) throw new HttpError(403, "You can't edit this player");
+
+    const body = playerBody
+      .partial()
+      .extend({
+        consentStatus: z.enum(["none", "pending", "granted", "revoked"]).optional(),
+        externalShareApproved: z.boolean().optional(),
+      })
+      .parse(req.body);
+    // Consent and outside sharing are the family's decision (or an admin recording it).
+    if ((body.consentStatus !== undefined || body.externalShareApproved !== undefined) && !isGuardian && user.role !== "admin") {
+      throw new HttpError(403, "Only a parent/guardian or an admin can change consent and sharing");
+    }
+    const update: Partial<typeof s.players.$inferInsert> = { ...body };
+    if (body.consentStatus) {
+      update.consentAt = new Date();
+      update.consentVersion = "2026-10";
+    }
+    const [player] = await db.update(s.players).set(update).where(eq(s.players.id, id)).returning();
+    if (!player) throw new HttpError(404, "Player not found");
+    return { player: publicPlayer(player, await canSeePrivateDetails(db, user, id)) };
+  });
+}
