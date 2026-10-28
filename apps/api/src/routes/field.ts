@@ -16,7 +16,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { and, asc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { type FieldServerStatus, type LiveState, parseLiveDurations } from "@diamond/shared";
@@ -89,6 +89,7 @@ export async function fieldRoutes(app: FastifyInstance) {
             destinations: z.record(z.string(), z.object({ ok: z.boolean(), message: z.string().optional() })).optional(),
             uploads: z.record(z.string(), z.object({ status: z.enum(["waiting", "uploading", "done", "failed"]), pct: z.number(), message: z.string().optional() })).optional(),
             programCameraId: uuid.nullish(),
+            switchCommandId: uuid.nullish(),
           })
           .nullish(),
         waitSec: z.number().min(0).max(30).default(20),
@@ -100,10 +101,22 @@ export async function fieldRoutes(app: FastifyInstance) {
       .where(eq(s.fieldServers.id, device.id));
     if (body.live) {
       const l = body.live;
+      // The program camera the field server reports only counts if it has seen the latest camera switch
+      // from the control room; otherwise it's from before the switch and would undo it.
+      let programCameraId = l.programCameraId;
+      if (programCameraId !== undefined) {
+        const [latest] = await db
+          .select({ id: s.fieldCommands.id })
+          .from(s.fieldCommands)
+          .where(and(eq(s.fieldCommands.gameId, l.gameId), eq(s.fieldCommands.type, "switch_program")))
+          .orderBy(desc(s.fieldCommands.createdAt))
+          .limit(1);
+        if (latest && latest.id !== l.switchCommandId) programCameraId = undefined;
+      }
       await updateLive(db, l.gameId, () => ({
         ...(l.destinations && { destinations: l.destinations }),
         ...(l.uploads && { uploads: l.uploads }),
-        ...(l.programCameraId !== undefined && { programCameraId: l.programCameraId ?? null }),
+        ...(programCameraId !== undefined && { programCameraId: programCameraId ?? null }),
         fieldServerId: device.id,
       }));
     }
@@ -146,6 +159,8 @@ export async function fieldRoutes(app: FastifyInstance) {
       .update(s.fieldCommands)
       .set({ status: body.ok ? "done" : "failed", result: (body.result ?? null) as never, doneAt: new Date() })
       .where(and(eq(s.fieldCommands.id, id), eq(s.fieldCommands.fieldServerId, device.id)));
+    // End the field server's waiting heartbeat so its next one reports the new state right away.
+    commandBus.emit(device.id);
     return { ok: true };
   });
 

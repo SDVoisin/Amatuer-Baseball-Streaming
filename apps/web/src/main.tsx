@@ -5,6 +5,8 @@ import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, Link } from "r
 import { ApiError } from "./api";
 import { BrandMark } from "./components/BrandMark";
 import { ClipsPage } from "./pages/Clips";
+import { FieldsPage } from "./pages/Fields";
+import { OverlayPage } from "./pages/Overlay";
 import { GamePage } from "./pages/Game";
 import { GamesPage } from "./pages/Games";
 import { LoginPage } from "./pages/Login";
@@ -25,7 +27,7 @@ const queryClient = new QueryClient({
 });
 
 function Shell() {
-  const { me, loading, signOut } = useSession();
+  const { me, loading, signOut, can } = useSession();
   if (loading) return null;
   if (!me) return <Navigate to="/login" replace />;
   return (
@@ -40,6 +42,7 @@ function Shell() {
           {me.user.role !== "recruiter" && <NavLink to="/clips">Video search</NavLink>}
           <NavLink to="/players">Players</NavLink>
           <NavLink to="/playlists">Playlists</NavLink>
+          {can.coach && <NavLink to="/fields">Fields</NavLink>}
         </nav>
         <div className="who">
           <span>{me.user.name}</span>
@@ -70,6 +73,7 @@ createRoot(document.getElementById("root")!).render(
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/share/:token" element={<SharePage />} />
+            <Route path="/overlay/:id" element={<OverlayPage />} />
             <Route element={<Shell />}>
               <Route index element={<Home />} />
               <Route path="/games" element={<GamesPage />} />
@@ -79,6 +83,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/players/:id/*" element={<PlayerPage />} />
               <Route path="/playlists" element={<PlaylistsPage />} />
               <Route path="/playlists/:id" element={<PlaylistPage />} />
+              <Route path="/fields" element={<FieldsPage />} />
               <Route path="*" element={<div className="page"><h1>Page not found</h1><p><Link to="/">Go to the schedule</Link></p></div>} />
             </Route>
           </Routes>

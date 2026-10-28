@@ -26,6 +26,7 @@ import { Scoreboard } from "../components/Scoreboard";
 import { type PlayerHandle, VideoPlayer } from "../components/VideoPlayer";
 import { SprayField, StrikeZone, fielderFor } from "../components/Zone";
 import { OUTCOME_SHORT, clock, label } from "../format";
+import { serverNow, useServerClockSync } from "../serverClock";
 import { useSession } from "../session";
 
 const RESULT_BUTTONS: { result: PitchResult; text: string; cls: string; key: string }[] = [
@@ -100,11 +101,25 @@ function eventDefaults(type: string, b: Bases): RunnerMove[] {
   return moves;
 }
 
-/** Game clock: the processed video if there is one, otherwise a live clock started at first pitch. */
+/**
+ * Game clock for stamping pitches:
+ *  - "field": while the game is live, the field server's clock (synced through the platform), so
+ *    pitches logged at the ballpark are timed to the moment, not to the delayed stream;
+ *  - "video": the position of the game video (tagging after the game, or remotely from the stream);
+ *  - "manual": a clock started on the first pitch when there's no video and no field server.
+ */
 function useGameClock(game: GameDetail) {
-  const asset = game.assets.find((a) => a.playback && a.angle === "cf") ?? game.assets.find((a) => a.playback);
+  const live = game.game.live?.status === "live" && game.game.live.startedAt ? Date.parse(game.game.live.startedAt) : null;
+  const asset =
+    game.assets.find((a) => a.playback && a.angle === "cf") ??
+    game.assets.find((a) => a.playback && !a.playback.live) ??
+    game.assets.find((a) => a.playback);
   const playerRef = useRef<PlayerHandle>(null);
   const key = `diamond.liveclock.${game.game.id}`;
+  const [mode, setMode] = useState<"field" | "video" | "manual">(live ? "field" : asset ? "video" : "manual");
+  useEffect(() => {
+    if (live && mode === "manual") setMode("field");
+  }, [live, mode]);
   const [liveStart, setLiveStart] = useState<number | null>(() => {
     try {
       const v = localStorage.getItem(key);
@@ -114,10 +129,11 @@ function useGameClock(game: GameDetail) {
     }
   });
   const now = useCallback((): number | null => {
-    if (asset?.playback && playerRef.current) return Math.round(playerRef.current.currentTime() * 1000) + asset.offsetMs;
-    if (liveStart) return Date.now() - liveStart;
+    if (mode === "field" && live) return Math.round(serverNow() - live);
+    if (mode === "video" && asset?.playback && playerRef.current) return Math.round(playerRef.current.currentTime() * 1000) + asset.offsetMs;
+    if (mode === "manual" && liveStart) return Date.now() - liveStart;
     return null;
-  }, [asset, liveStart]);
+  }, [asset, liveStart, live, mode]);
   const startLive = () => {
     const t = Date.now();
     setLiveStart(t);
@@ -130,7 +146,7 @@ function useGameClock(game: GameDetail) {
   const seekTo = (gameMs: number) => {
     if (asset?.playback && playerRef.current) playerRef.current.seek(Math.max(0, (gameMs - asset.offsetMs) / 1000));
   };
-  return { asset, playerRef, now, liveStart, startLive, seekTo };
+  return { asset, playerRef, now, liveStart, startLive, seekTo, mode, setMode, live };
 }
 
 export function TagConsole({ game }: { game: GameDetail }) {
@@ -140,6 +156,7 @@ export function TagConsole({ game }: { game: GameDetail }) {
   const logQ = useQuery({ queryKey: ["log", gameId], queryFn: () => api<LogView>(`/api/games/${gameId}/log`) });
   const view = logQ.data;
   const gclock = useGameClock(game);
+  useServerClockSync();
 
   const [mark, setMark] = useState<number | null>(null);
   const [pitchType, setPitchType] = useState<string | null>(null);
@@ -281,15 +298,43 @@ export function TagConsole({ game }: { game: GameDetail }) {
   return (
     <div className="tagger">
       <div className="stack">
-        {gclock.asset ? (
+        {(gclock.live || (gclock.asset && gclock.mode !== "manual")) && (
+          <div className="chip-row" role="group" aria-label="Time pitches by">
+            {gclock.live && (
+              <button type="button" className="chip" aria-pressed={gclock.mode === "field"} onClick={() => gclock.setMode("field")}>
+                Field clock (at the ballpark)
+              </button>
+            )}
+            {gclock.asset && (
+              <button type="button" className="chip" aria-pressed={gclock.mode === "video"} onClick={() => gclock.setMode("video")}>
+                Video position (watching remotely)
+              </button>
+            )}
+          </div>
+        )}
+        {gclock.mode === "field" && gclock.live ? (
+          <div className="player">
+            <div className="placeholder">
+              <div className="stack" style={{ alignItems: "center" }}>
+                <span className="pill live">Live</span>
+                <span className="num" style={{ fontSize: 34, color: "var(--on-board)" }}>
+                  {clock(clockNow)}
+                </span>
+                <span>
+                  Pitches are timed to the field server's clock, so tap as the pitch is thrown. The stream runs several seconds behind, so don't tag from it here.
+                </span>
+              </div>
+            </div>
+          </div>
+        ) : gclock.asset && gclock.mode === "video" ? (
           <VideoPlayer ref={gclock.playerRef} src={gclock.asset.playback!.url} />
         ) : (
           <div className="player">
             <div className="placeholder">
               <div className="stack" style={{ alignItems: "center" }}>
-                <strong style={{ color: "var(--on-board)", fontSize: 18 }}>Live tagging</strong>
+                <strong style={{ color: "var(--on-board)", fontSize: 18 }}>Live tagging without a field server</strong>
                 <span>
-                  No processed video yet, so pitches are timed with a live game clock. Start it on the first pitch; when the video is uploaded, set its start time so the clips line up.
+                  No video and no field server for this game, so pitches are timed with a clock on this device. Start it on the first pitch; when the video is uploaded, set its start time so the clips line up.
                 </span>
                 {gclock.liveStart ? (
                   <span className="num" style={{ fontSize: 28, color: "var(--on-board)" }}>
@@ -310,7 +355,7 @@ export function TagConsole({ game }: { game: GameDetail }) {
           onRemove={(id) => {
             if (window.confirm("Remove this entry? Later entries are re-checked; if they no longer make sense the removal is refused.")) remove.mutate(id);
           }}
-          onSeek={gclock.asset ? gclock.seekTo : undefined}
+          onSeek={gclock.asset && gclock.mode === "video" ? gclock.seekTo : undefined}
           onRetime={clockNow !== null ? (id) => retime.mutate({ id, ms: gclock.now()! }) : undefined}
         />
       </div>

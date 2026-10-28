@@ -209,6 +209,9 @@ export async function playlistRoutes(app: FastifyInstance) {
       .parse(req.body ?? {});
     if (pl.playerId) {
       const [player] = await db.select().from(s.players).where(eq(s.players.id, pl.playerId));
+      if (player?.consentStatus !== "granted") {
+        throw new HttpError(409, "The family hasn't given consent for this player's video to be filmed and kept, so it can't be shared");
+      }
       if (!player?.externalShareApproved) {
         throw new HttpError(409, "A parent/guardian (or the player, if an adult) must approve outside sharing on the profile first");
       }

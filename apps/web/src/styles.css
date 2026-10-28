@@ -1038,3 +1038,231 @@ dialog .dlg-foot {
 .toast.bad {
   background: var(--danger);
 }
+
+/* ─── Phase 2: control room ──────────────────────────────────── */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-stretch: var(--narrow);
+  font-size: 15px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--rule);
+  color: var(--ink);
+}
+.pill::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+.pill.live {
+  background: #fde7e5;
+  color: #8f1d14;
+}
+.pill.live::before {
+  background: var(--out);
+  box-shadow: 0 0 8px rgba(226, 72, 61, 0.8);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pill.live::before {
+    animation: onair 1.4s ease-in-out infinite;
+  }
+}
+@keyframes onair {
+  50% {
+    opacity: 0.35;
+  }
+}
+.pill.working {
+  background: #fff3d6;
+  color: #7a5200;
+}
+.pill.working::before {
+  background: var(--strike);
+}
+.pill.ok::before {
+  background: var(--ball);
+}
+.pill.bad {
+  background: #fde7e5;
+  color: #8f1d14;
+}
+.pill.bad::before {
+  background: var(--out);
+}
+
+.cr-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+.cr-top .clock {
+  font-stretch: var(--narrow);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 26px;
+}
+.cr-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .cr-main {
+    grid-template-columns: 1fr;
+  }
+}
+.cams {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--s3);
+  margin-top: var(--s4);
+}
+.cam {
+  font: inherit;
+  text-align: left;
+  color: var(--on-board);
+  background: var(--stage);
+  border: 3px solid transparent;
+  border-radius: 6px;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  position: relative;
+}
+.cam img,
+.cam .noimg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: #000;
+}
+.cam .noimg {
+  display: grid;
+  place-items: center;
+  color: var(--on-board-2);
+  font-size: 13px;
+}
+.cam .meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 8px;
+  font-size: 14px;
+}
+.cam .meta b {
+  font-stretch: var(--narrow);
+  font-size: 16px;
+}
+.cam.program {
+  border-color: var(--out);
+}
+.cam.preview {
+  border-color: var(--strike);
+}
+.cam .tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-weight: 800;
+  font-stretch: var(--narrow);
+  font-size: 13px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  color: #fff;
+}
+.cam.program .tag {
+  background: var(--out);
+}
+.cam.preview .tag {
+  background: var(--strike);
+  color: var(--ink);
+}
+.meter {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bulb-off);
+  overflow: hidden;
+}
+.meter > div {
+  height: 100%;
+  background: linear-gradient(90deg, var(--ball) 0 70%, var(--strike) 70% 90%, var(--out) 90%);
+  background-size: var(--meter-w, 200px) 100%;
+}
+.take {
+  font: inherit;
+  font-weight: 800;
+  font-stretch: var(--narrow);
+  font-size: 22px;
+  min-height: 64px;
+  width: 100%;
+  border-radius: var(--radius-control);
+  border: none;
+  background: var(--out);
+  color: #fff;
+  cursor: pointer;
+}
+.take:disabled {
+  background: var(--rule-strong);
+  cursor: not-allowed;
+}
+.golive {
+  font: inherit;
+  font-weight: 800;
+  font-stretch: var(--narrow);
+  font-size: 20px;
+  min-height: 56px;
+  width: 100%;
+  border-radius: var(--radius-control);
+  border: 2px solid var(--board);
+  background: var(--board);
+  color: var(--on-board);
+  cursor: pointer;
+}
+.golive.stop {
+  background: var(--sheet);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.golive:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px var(--s3);
+  font-size: 14px;
+}
+.kv dt {
+  color: var(--ink-2);
+}
+.kv dd {
+  margin: 0;
+  font-weight: 600;
+}
+details.settings > summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-stretch: var(--narrow);
+  font-size: 18px;
+  padding: var(--s2) 0;
+}
+.code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  background: #eef2ef;
+  border-radius: 4px;
+  padding: 8px 10px;
+  word-break: break-all;
+}

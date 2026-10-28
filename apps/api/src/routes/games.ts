@@ -115,8 +115,9 @@ export async function gameRoutes(app: FastifyInstance) {
       .innerJoin(s.players, eq(s.players.id, s.rosterEntries.playerId))
       .where(inArray(s.rosterEntries.teamId, [game.awayTeamId, game.homeTeamId]))
       .orderBy(asc(s.players.lastName));
+    const { recording: _rec, overlayKey: _ok, controlLockUserId: _lu, controlLockAt: _la, live: liveRaw, ...publicGame } = game;
     return {
-      game,
+      game: { ...publicGame, live: liveRaw ? { status: liveRaw.status, startedAt: liveRaw.startedAt } : null },
       awayTeam: teams.find((t) => t.id === game.awayTeamId),
       homeTeam: teams.find((t) => t.id === game.homeTeamId),
       field,

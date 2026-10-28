@@ -8,13 +8,14 @@ import { useSession } from "../session";
 
 const STATUS_TEXT: Record<string, string> = {
   scheduled: "Scheduled",
-  live: "Live",
+  live: "Live now",
   tagging: "Being tagged",
   ready: "Clips ready",
   final: "Final",
 };
 
 function videoStatus(g: GameListItem) {
+  if (g.status === "live") return { cls: "working", text: "Streaming" };
   if (!g.video.length) return { cls: "", text: "No video" };
   if (g.video.some((v) => v.status === "failed")) return { cls: "failed", text: "Video failed" };
   if (g.video.every((v) => v.status === "ready")) return { cls: "ready", text: `${g.video.length} angle${g.video.length > 1 ? "s" : ""}` };
@@ -24,7 +25,7 @@ function videoStatus(g: GameListItem) {
 export function GamesPage() {
   const { can } = useSession();
   const [adding, setAdding] = useState(false);
-  const { data, isLoading, error } = useQuery({ queryKey: ["games"], queryFn: () => api<{ games: GameListItem[] }>("/api/games") });
+  const { data, isLoading, error } = useQuery({ queryKey: ["games"], queryFn: () => api<{ games: GameListItem[] }>("/api/games"), refetchInterval: 15_000 });
   const games = data?.games ?? [];
   const now = Date.now();
   const upcoming = games.filter((g) => Date.parse(g.scheduledAt) >= now).reverse();
@@ -56,6 +57,7 @@ export function GamesPage() {
                 </td>
                 <td className="num">{started ? `${g.awayScore}–${g.homeScore}` : "–"}</td>
                 <td style={{ textAlign: "left" }}>
+                  {g.status === "live" && <span className="pill live" style={{ marginRight: 6 }}>Live</span>}
                   {g.status === "scheduled" && Date.parse(g.scheduledAt) < Date.now() ? "Not tagged yet" : STATUS_TEXT[g.status] ?? g.status}
                   {g.status === "tagging" && (
                     <span className="muted">

@@ -1,3 +1,4 @@
+import type { CameraHealth, FieldServerStatus, LiveState, RecordingConfig } from "@diamond/shared";
 import type { BattingLine, BattingRates, Lineups, PitchingLine, PitchingRates, RunnerMove } from "@diamond/shared";
 
 export class ApiError extends Error {
@@ -81,6 +82,7 @@ export interface Playback {
   angle: string;
   offsetMs: number;
   durationMs: number | null;
+  live?: boolean;
   url: string;
   sprites: Sprites | null;
 }
@@ -96,6 +98,7 @@ export interface Asset {
   offsetMs: number;
   error: string | null;
   playback: Playback | null;
+  source?: string;
 }
 
 export interface RosterPlayer {
@@ -119,6 +122,7 @@ export interface GameDetail {
     homeScore: number;
     lineups: Lineups | null;
     logError: string | null;
+    live: { status: string; startedAt: string | null } | null;
   };
   awayTeam: Team;
   homeTeam: Team;
@@ -277,4 +281,53 @@ export interface PlaylistDetail {
   items: { itemId: string; angle: string | null; note: string | null; clip: Clip }[];
   renders: { id: string; status: string; error: string | null; durationMs: number | null; createdAt: string; url: string | null }[];
   shares: { token: string; recipient: string | null; expiresAt: string; revokedAt: string | null; allowDownload: boolean; views: number; lastViewedAt: string | null }[];
+}
+
+// ─── Phase 2: live production ───────────────────────────────────────────────
+
+
+export interface FieldServerView {
+  id: string;
+  name: string;
+  tokenHint: string;
+  lastSeenAt: string | null;
+  online: boolean;
+  status: FieldServerStatus | null;
+}
+
+export interface CameraView {
+  id: string;
+  fieldId: string;
+  name: string;
+  angle: string;
+  inputUrl: string;
+  audioSource: boolean;
+  enabled: boolean;
+  sortOrder: number;
+  health: CameraHealth | null;
+  snapshotUrl: string | null;
+}
+
+export interface FieldView {
+  id: string;
+  leagueId: string;
+  name: string;
+  address: string | null;
+  notes: string | null;
+  servers: FieldServerView[];
+  cameras: CameraView[];
+}
+
+export interface ControlRoom {
+  gameId: string;
+  fieldId: string | null;
+  live: LiveState;
+  recording: RecordingConfig;
+  server: FieldServerView | null;
+  cameras: CameraView[];
+  lock: { userId: string; name: string; mine: boolean; at: string } | null;
+  program: { assetId: string; live: boolean; url: string } | null;
+  bandwidth: { requiredKbps: number; recommendedKbps: number; breakdown: { label: string; kbps: number }[] };
+  overlayUrl: string | null;
+  serverTime: number;
 }

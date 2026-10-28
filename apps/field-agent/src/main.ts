@@ -121,18 +121,31 @@ class Agent {
     };
   }
 
+  private async heartbeat(waitSec: number) {
+    const p = this.production;
+    const uploadGame = this.uploader.gamesWithUploads()[0];
+    const live = p
+      ? {
+          gameId: p.game.id,
+          destinations: p.destinations,
+          uploads: this.uploader.progress(p.game.id),
+          programCameraId: p.programCameraId,
+          switchCommandId: p.switchCommandId,
+        }
+      : uploadGame
+        ? { gameId: uploadGame, uploads: this.uploader.progress(uploadGame) }
+        : null;
+    const res = await this.api.json<{ commands: FieldCommand[] }>("POST", "/api/field/heartbeat", { status: await this.status(), live, waitSec });
+    for (const cmd of res.commands) void this.handle(cmd);
+  }
+
+  /** Report now, without waiting for the next heartbeat (e.g. a stream destination just dropped). */
+  private reportSoon = debounce(() => void this.heartbeat(0).catch(() => {}), 500);
+
   async heartbeatLoop() {
     while (!this.stopping) {
       try {
-        const p = this.production;
-        const uploadGame = this.uploader.gamesWithUploads()[0];
-        const live = p
-          ? { gameId: p.game.id, destinations: p.destinations, uploads: this.uploader.progress(p.game.id), programCameraId: p.programCameraId }
-          : uploadGame
-            ? { gameId: uploadGame, uploads: this.uploader.progress(uploadGame) }
-            : null;
-        const res = await this.api.json<{ commands: FieldCommand[] }>("POST", "/api/field/heartbeat", { status: await this.status(), live, waitSec: 20 });
-        for (const cmd of res.commands) void this.handle(cmd);
+        await this.heartbeat(20);
       } catch (e) {
         log(`Can't reach the platform: ${(e as Error).message}. Recording continues; retrying.`);
         await new Promise((r) => setTimeout(r, 5000));
@@ -152,9 +165,16 @@ class Agent {
         case "stop":
           await this.stopGame("stopped from the control room");
           break;
-        case "switch_program":
-          await this.requireProduction(cmd.gameId).switchTo(String(cmd.payload.cameraId));
+        case "switch_program": {
+          const p = this.requireProduction(cmd.gameId);
+          try {
+            await p.switchTo(String(cmd.payload.cameraId));
+          } finally {
+            // Whether or not it worked, programCameraId now reflects this switch.
+            p.switchCommandId = cmd.id;
+          }
           break;
+        }
         case "set_overlay":
           if (this.production) await this.production.setOverlay(Boolean(cmd.payload.visible));
           break;
@@ -191,6 +211,7 @@ class Agent {
     const want = game.recording.cameraIds;
     const cams = this.cameras.filter((c) => !want.length || want.includes(c.id));
     const prod = new Production(this.api, game, cams, dataDir, this.ffmpeg.zmq, log);
+    prod.onChange = () => this.reportSoon();
     this.production = prod;
     try {
       await prod.start();
@@ -279,3 +300,14 @@ agent.boot().catch((e) => {
   console.error(`Field server couldn't start: ${(e as Error).message}`);
   process.exit(1);
 });
+
+function debounce(fn: () => void, ms: number) {
+  let t: NodeJS.Timeout | null = null;
+  return () => {
+    if (t) clearTimeout(t);
+    t = setTimeout(() => {
+      t = null;
+      fn();
+    }, ms);
+  };
+}

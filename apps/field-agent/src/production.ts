@@ -6,7 +6,8 @@
  *   program mixer (FFmpeg): picks a camera (switchable live over ZeroMQ), burns in the score bug,
  *   sets audio gain ─┬─► local HLS ─► pushed to the platform segment by segment (live viewing,
  *                    │                live tagging and clips while the game is on)
- *                    └─► RTMP/SRT to YouTube, Facebook, …
+ *                    └─► UDP ─► one relay per destination ─► RTMP/SRT to YouTube, Facebook, …
+ *                                   (a relay that drops reconnects on its own; the recording is unaffected)
  *
  * Game clock 0 = when the program feed's first frame was captured (in platform server time).
  */
@@ -66,6 +67,7 @@ export interface CameraRecording {
 }
 
 const BASE_UDP = 21000;
+const RELAY_UDP = 21500;
 const ZMQ_VIDEO = 5555;
 const ZMQ_AUDIO = 5556;
 
@@ -86,6 +88,17 @@ async function readSegments(dir: string) {
   }
 }
 
+/** A plain-language reason a stream destination dropped, from the relay's FFmpeg log. */
+export function relayFailure(log: string): string {
+  const l = log.toLowerCase();
+  if (/connection refused/.test(l)) return "The destination refused the connection (is the stream set up there, and the address right?).";
+  if (/server returned 4\d\d|unauthorized|forbidden|403|401/.test(l)) return "The destination turned the stream away (check the stream key).";
+  if (/name or service not known|failed to resolve|could not resolve/.test(l)) return "Can't find the destination's address (check the URL and the internet connection).";
+  if (/timed out|timeout/.test(l)) return "The connection to the destination timed out.";
+  if (/broken pipe|connection reset|end of file|i\/o error|failed to update header/.test(l)) return "The destination closed the connection.";
+  return "Stream stopped reaching this destination.";
+}
+
 export class Production {
   readonly dir: string;
   private cams: CameraRun[] = [];
@@ -103,11 +116,21 @@ export class Production {
   /** Capture time of the earliest camera's first frame: the program feed's time base. */
   private baseTime: number | null = null;
   programCameraId: string | null;
+  /** The last control-room camera switch handled; reported with programCameraId so the platform knows how fresh it is. */
+  switchCommandId: string | null = null;
   overlayVisible = true;
   gainDb = 0;
   status: "starting" | "live" | "stopping" | "stopped" | "error" = "starting";
   error: string | null = null;
   destinations: Record<string, { ok: boolean; message?: string }> = {};
+  /** Called when something the control room shows has changed, so it can be reported right away. */
+  onChange: () => void = () => {};
+
+  private setDestination(id: string, v: { ok: boolean; message?: string }) {
+    const before = this.destinations[id];
+    this.destinations[id] = v;
+    if (before?.ok !== v.ok) this.onChange();
+  }
 
   constructor(
     private readonly api: Api,
@@ -248,10 +271,9 @@ export class Production {
 
     // append_list: if the program feed is ever restarted, segment numbering carries on.
     const outs = [`[f=hls:hls_time=2:hls_playlist_type=event:hls_flags=append_list:hls_segment_filename=${path.join(this.programDir, "seg_%05d.ts")}]${path.join(this.programDir, "index.m3u8")}`];
-    for (const d of rec.destinations.filter((x: Destination) => x.enabled)) {
-      const target = d.key ? `${d.url.replace(/\/+$/, "")}/${d.key}` : d.url;
-      const fmt = d.url.toLowerCase().startsWith("srt://") ? "mpegts" : "flv";
-      outs.push(`[f=${fmt}:onfail=ignore]${target.replace(/\|/g, "%7C")}`);
+    // Destinations go through local relays (see startRelay), so a dropped connection can reconnect.
+    for (const [i] of rec.destinations.filter((x: Destination) => x.enabled).entries()) {
+      outs.push(`[f=mpegts:onfail=ignore]udp://127.0.0.1:${RELAY_UDP + i}?pkt_size=1316`);
     }
     args.push(
       "-filter_complex",
@@ -299,17 +321,7 @@ export class Production {
 
   private startProgram(selectIndex: number) {
     const live = this.cams.filter((c) => !c.error);
-    for (const d of this.game.recording.destinations.filter((x) => x.enabled)) this.destinations[d.id] = { ok: true };
-    this.program = spawnLong(this.programArgs(live, selectIndex), (line) => {
-      // The tee muxer reports a destination that stopped accepting the stream.
-      const m = line.match(/Slave muxer #(\d+) failed|Slave '(.+?)': error/);
-      if (m) {
-        const idx = Number(m[1]);
-        const dests = this.game.recording.destinations.filter((x) => x.enabled);
-        const d = Number.isFinite(idx) ? dests[idx - 1] : undefined;
-        if (d) this.destinations[d.id] = { ok: false, message: "Stream stopped reaching this destination" };
-      }
-    });
+    this.program = spawnLong(this.programArgs(live, selectIndex));
     void this.program.exited.then((code) => {
       if (this.status === "live" && !this.restartingProgram) {
         this.error = `Program feed stopped (FFmpeg exit ${code}). ${this.program?.log().split("\n").filter(Boolean).slice(-2).join(" ")}`;
@@ -319,6 +331,54 @@ export class Production {
   }
 
   private restartingProgram = false;
+
+  // ─── Stream destinations ───────────────────────────────────────────────────
+
+  private relays = new Map<string, LongRunning>();
+
+  /**
+   * Copy the program feed (no re-encode) to one destination. If the destination drops or refuses
+   * the stream, wait and reconnect, backing off up to 30 s, until the game stops.
+   */
+  private startRelay(d: Destination, index: number, attempt = 0) {
+    if (this.status === "stopping" || this.status === "stopped") return;
+    const target = d.key ? `${d.url.replace(/\/+$/, "")}/${d.key}` : d.url;
+    const srt = d.url.toLowerCase().startsWith("srt://");
+    const args = [
+      "-hide_banner",
+      "-loglevel",
+      "warning",
+      "-fflags",
+      "+genpts+discardcorrupt",
+      "-i",
+      `udp://127.0.0.1:${RELAY_UDP + index}?fifo_size=100000&overrun_nonfatal=1&timeout=10000000`,
+      "-map",
+      "0",
+      "-c",
+      "copy",
+      ...(srt ? ["-f", "mpegts"] : ["-bsf:a", "aac_adtstoasc", "-f", "flv"]),
+      target,
+    ];
+    const relay = spawnLong(args);
+    this.relays.set(d.id, relay);
+    const startedAt = Date.now();
+    // Counted as reaching the destination once the connection has held for a few seconds.
+    const okTimer = setTimeout(() => {
+      if (relay.proc.exitCode === null) this.setDestination(d.id, { ok: true });
+    }, 4000);
+    void relay.exited.then(() => {
+      clearTimeout(okTimer);
+      if (this.relays.get(d.id) !== relay || this.status === "stopping" || this.status === "stopped") return;
+      const held = Date.now() - startedAt > 30_000;
+      const next = held ? 0 : attempt + 1;
+      const waitSec = Math.min(30, 2 ** Math.min(next, 5));
+      const why = relayFailure(relay.log());
+      this.setDestination(d.id, { ok: false, message: `${why} Retrying in ${waitSec} s.` });
+      if (next === 1 || next % 5 === 0) this.log(`${d.name}: ${this.destinations[d.id]!.message}`);
+      const t = setTimeout(() => this.startRelay(d, index, next), waitSec * 1000);
+      this.timers.push(t);
+    });
+  }
 
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -359,6 +419,10 @@ export class Production {
 
     this.status = "starting";
     this.startProgram(live.findIndex((c) => c.cam.id === this.programCameraId));
+    for (const [i, d] of this.game.recording.destinations.filter((x) => x.enabled).entries()) {
+      this.setDestination(d.id, { ok: false, message: "Connecting…" });
+      this.startRelay(d, i);
+    }
     const ok = await waitFor(async () => (await readSegments(this.programDir)).length > 0 || this.program!.proc.exitCode !== null, 40_000);
     const segs = await readSegments(this.programDir);
     if (!ok || !segs.length) {
@@ -391,6 +455,7 @@ export class Production {
     for (const t of this.timers) clearInterval(t);
     this.timers = [];
     await this.program?.quit();
+    await Promise.all([...this.relays.values()].map((r) => r.quit(3000)));
     await Promise.all(this.cams.map((c) => c.ff.quit()));
     // Push whatever is left, then close the platform's playlist.
     for (let i = 0; i < 5 && !(await this.pushProgram(true)); i++) await new Promise((r) => setTimeout(r, 2000));

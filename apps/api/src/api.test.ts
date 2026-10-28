@@ -135,3 +135,124 @@ describe("privacy", () => {
     expect((await app.inject({ method: "PATCH", url, headers: parent, payload: { externalShareApproved: true } })).statusCode).toBe(200);
   });
 });
+
+describe("live production (Phase 2)", () => {
+  let token = "";
+  let fieldId = "";
+  const device = () => ({ authorization: `Bearer ${token}` });
+
+  it("registers a field server whose token only opens field-server routes", async () => {
+    const admin = await login("admin@example.com");
+    const g = (await db.execute(sql`select field_id from games where id = ${seeded.demoGameId}`)).rows[0] as { field_id: string };
+    fieldId = g.field_id;
+    const res = await app.inject({ method: "POST", url: `/api/fields/${fieldId}/servers`, headers: admin, payload: { name: "Test PC" } });
+    token = res.json().token;
+    expect(token).toMatch(/^fs_/);
+    expect((await app.inject({ method: "GET", url: "/api/field/config", headers: device() })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: "/api/games", headers: device() })).statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: "/api/field/config", headers: { authorization: "Bearer fs_wrong" } })).statusCode).toBe(401);
+  });
+
+  it("stores stream keys encrypted and only shows the last four characters", async () => {
+    const op = await login("operator@example.com");
+    const cam = await app.inject({ method: "POST", url: `/api/fields/${fieldId}/cameras`, headers: op, payload: { name: "CF", angle: "cf", inputUrl: "test:cf" } });
+    expect(cam.statusCode).toBe(200);
+    const res = await app.inject({
+      method: "PUT",
+      url: `/api/games/${seeded.demoGameId}/recording`,
+      headers: op,
+      payload: { destinations: [{ id: "yt", name: "YouTube", url: "rtmp://a.rtmp.youtube.com/live2", key: "abcd-efgh-1234" }] },
+    });
+    expect(res.json().recording.destinations[0].key).toBe("••••1234");
+    const stored = (await db.execute(sql`select recording from games where id = ${seeded.demoGameId}`)).rows[0] as { recording: { destinations: { key: string }[] } };
+    expect(stored.recording.destinations[0]!.key).toMatch(/^enc:/);
+    // Saving again with the masked value keeps the real key.
+    await app.inject({
+      method: "PUT",
+      url: `/api/games/${seeded.demoGameId}/recording`,
+      headers: op,
+      payload: { destinations: [{ id: "yt", name: "YouTube", url: "rtmp://a.rtmp.youtube.com/live2", key: "••••1234" }] },
+    });
+    // The demo game is a few days old; move it to now so it's on the field server's schedule.
+    await db.execute(sql`update games set scheduled_at = now() where id = ${seeded.demoGameId}`);
+    const sched = (await app.inject({ method: "GET", url: "/api/field/schedule", headers: device() })).json();
+    const game = sched.games.find((x: { id: string }) => x.id === seeded.demoGameId);
+    expect(game.recording.destinations[0].key).toBe("abcd-efgh-1234");
+  });
+
+  it("runs the control room: lock, commands to the field server, live ingest, stop", async () => {
+    const op = await login("operator@example.com");
+    const coach = await login("coach@example.com");
+    const admin = await login("admin@example.com");
+    const gameUrl = `/api/games/${seeded.demoGameId}`;
+
+    // Commands need the lock, and the field server must be online.
+    expect((await app.inject({ method: "POST", url: `${gameUrl}/control/command`, headers: op, payload: { type: "start" } })).statusCode).toBe(409);
+    expect((await app.inject({ method: "POST", url: `${gameUrl}/control/lock`, headers: coach, payload: {} })).statusCode).toBe(403);
+    expect((await app.inject({ method: "POST", url: `${gameUrl}/control/lock`, headers: op, payload: {} })).statusCode).toBe(200);
+    // Someone else can't take it without asking to take over.
+    expect((await app.inject({ method: "POST", url: `${gameUrl}/control/lock`, headers: admin, payload: {} })).statusCode).toBe(409);
+
+    await app.inject({ method: "POST", url: "/api/field/heartbeat", headers: device(), payload: { status: { cameras: {} }, waitSec: 0 } });
+    const start = await app.inject({ method: "POST", url: `${gameUrl}/control/command`, headers: op, payload: { type: "start" } });
+    expect(start.statusCode).toBe(200);
+    const hb = (await app.inject({ method: "POST", url: "/api/field/heartbeat", headers: device(), payload: { status: { cameras: {} }, waitSec: 0 } })).json();
+    expect(hb.commands.map((c: { type: string }) => c.type)).toEqual(["start"]);
+
+    // The field server reports it's live; the program feed becomes a live video.
+    const started = (
+      await app.inject({ method: "POST", url: `/api/field/games/${seeded.demoGameId}/started`, headers: device(), payload: { startedAt: Date.now() } })
+    ).json();
+    expect(started.live.status).toBe("live");
+    const assetId = started.programAssetId;
+    const put = (file: string, body: string) =>
+      app.inject({ method: "PUT", url: `/api/field/live/${assetId}/${file}`, headers: { ...device(), "content-type": "application/octet-stream" }, payload: Buffer.from(body) });
+    expect((await put("seg_00000.ts", "x".repeat(188))).statusCode).toBe(200);
+    expect((await put("index.m3u8", "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2.0,\nseg_00000.ts\n")).statusCode).toBe(200);
+    expect((await put("../../etc/passwd", "x")).statusCode).toBeGreaterThanOrEqual(400);
+    const asset = (await db.execute(sql`select status, segment_durations from video_assets where id = ${assetId}`)).rows[0] as { status: string; segment_durations: number[] };
+    expect(asset).toEqual({ status: "live", segment_durations: [2] });
+
+    // A waiting heartbeat wakes as soon as the operator switches cameras.
+    const camId = ((await db.execute(sql`select id from cameras where field_id = ${fieldId} limit 1`)).rows[0] as { id: string }).id;
+    const t0 = Date.now();
+    const waiting = app.inject({ method: "POST", url: "/api/field/heartbeat", headers: device(), payload: { status: { cameras: {} }, waitSec: 10 } });
+    await new Promise((r) => setTimeout(r, 200));
+    await app.inject({ method: "POST", url: `${gameUrl}/control/command`, headers: op, payload: { type: "switch_program", cameraId: camId } });
+    const woke = (await waiting).json();
+    expect(woke.commands[0].type).toBe("switch_program");
+    expect(Date.now() - t0).toBeLessThan(3000);
+
+    // A heartbeat that hasn't seen the switch yet still names the old camera; the control room keeps the new one,
+    // even if it arrives after the switch was done.
+    const liveState = async () => (await app.inject({ method: "GET", url: `${gameUrl}/live`, headers: op })).json().live;
+    const switchId = woke.commands[0].id;
+    const beat = (live: object) =>
+      app.inject({ method: "POST", url: "/api/field/heartbeat", headers: device(), payload: { status: { cameras: {} }, live: { gameId: seeded.demoGameId, ...live }, waitSec: 0 } });
+    await beat({ programCameraId: null });
+    expect((await liveState()).programCameraId).toBe(camId);
+    await app.inject({ method: "POST", url: `/api/field/commands/${switchId}/result`, headers: device(), payload: { ok: true } });
+    await beat({ programCameraId: null });
+    expect((await liveState()).programCameraId).toBe(camId);
+    // Once the field server reports the switch it handled, its report is the truth (e.g. the switch failed).
+    await beat({ programCameraId: null, switchCommandId: switchId });
+    expect((await liveState()).programCameraId).toBe(null);
+    await beat({ programCameraId: camId, switchCommandId: switchId });
+    expect((await liveState()).programCameraId).toBe(camId);
+
+    // The score bug: open with the overlay key, closed without it.
+    const key = ((await db.execute(sql`select overlay_key from games where id = ${seeded.demoGameId}`)).rows[0] as { overlay_key: string }).overlay_key;
+    const bug = await app.inject({ method: "GET", url: `${gameUrl}/live-state?k=${key}` });
+    expect(bug.statusCode).toBe(200);
+    expect(bug.json().status).toBe("live");
+    expect((await app.inject({ method: "GET", url: `${gameUrl}/live-state?k=wrong-key-wrong-key-12` })).statusCode).toBe(401);
+
+    // Stop: the live video is closed and becomes a normal video.
+    await app.inject({ method: "POST", url: `/api/field/games/${seeded.demoGameId}/stopped`, headers: device(), payload: { endedAt: Date.now() } });
+    const after = (await db.execute(sql`select status from video_assets where id = ${assetId}`)).rows[0] as { status: string };
+    expect(after.status).toBe("ready");
+
+    // Take-over works when asked for explicitly.
+    expect((await app.inject({ method: "POST", url: `${gameUrl}/control/lock`, headers: admin, payload: { takeover: true } })).statusCode).toBe(200);
+  });
+});

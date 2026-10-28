@@ -6,6 +6,7 @@ import { ClipPlaylist } from "../components/ClipPlaylist";
 import { VideoPlayer } from "../components/VideoPlayer";
 import { ANGLE_NAMES, formatDateTime, pct } from "../format";
 import { useSession } from "../session";
+import { ControlRoomTab } from "./ControlRoom";
 import { GameVideoTab } from "./GameVideo";
 import { LineupsTab } from "./Lineups";
 import { TagConsole } from "./TagConsole";
@@ -13,7 +14,12 @@ import { TagConsole } from "./TagConsole";
 export function GamePage() {
   const { id = "" } = useParams();
   const { can } = useSession();
-  const q = useQuery({ queryKey: ["game", id], queryFn: () => api<GameDetail>(`/api/games/${id}`) });
+  const q = useQuery({
+    queryKey: ["game", id],
+    queryFn: () => api<GameDetail>(`/api/games/${id}`),
+    // While live, keep the score and video list fresh.
+    refetchInterval: (query) => (query.state.data?.game.status === "live" ? 5000 : false),
+  });
   if (q.error) return <main className="page"><p className="error-text">{(q.error as Error).message}</p></main>;
   if (!q.data) return <main className="page"><p className="muted">Loading game…</p></main>;
   const d = q.data;
@@ -24,7 +30,8 @@ export function GamePage() {
           <h1>
             {d.awayTeam.name} at {d.homeTeam.name}
           </h1>
-          <p className="muted" style={{ margin: "6px 0 0" }}>
+          <p className="muted row" style={{ margin: "6px 0 0" }}>
+            {d.game.status === "live" && <span className="pill live">Live</span>}
             {formatDateTime(d.game.scheduledAt)}
             {d.field && ` at ${d.field.name}`}
           </p>
@@ -43,6 +50,9 @@ export function GamePage() {
       <nav className="tabs" aria-label="Game sections">
         <NavLink end to={`/games/${id}`}>Box score</NavLink>
         <NavLink to={`/games/${id}/watch`}>Watch</NavLink>
+        {(can.tag || d.game.status === "live" || d.assets.some((a) => a.source === "live")) && (
+          <NavLink to={`/games/${id}/live`}>{can.tag ? "Control room" : "Live stream"}</NavLink>
+        )}
         {can.tag && <NavLink to={`/games/${id}/tag`}>Tag pitches</NavLink>}
         {can.tag && <NavLink to={`/games/${id}/lineups`}>Lineups</NavLink>}
         {can.tag && <NavLink to={`/games/${id}/video`}>Video files</NavLink>}
@@ -50,6 +60,7 @@ export function GamePage() {
       <Routes>
         <Route index element={<BoxScoreTab game={d} />} />
         <Route path="watch" element={<WatchTab game={d} />} />
+        <Route path="live" element={<ControlRoomTab game={d} />} />
         <Route path="tag" element={<TagConsole game={d} />} />
         <Route path="lineups" element={<LineupsTab game={d} />} />
         <Route path="video" element={<GameVideoTab game={d} />} />

@@ -84,6 +84,14 @@ function Overview({ d }: { d: Profile }) {
     },
     onError: (e) => toast((e as Error).message, true),
   });
+  const consent = useMutation({
+    mutationFn: (v: string) => api(`/api/players/${d.player.id}`, { method: "PATCH", body: { consentStatus: v } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["profile", d.player.id] });
+      toast("Consent saved");
+    },
+    onError: (e) => toast((e as Error).message, true),
+  });
   const workload = useQuery({
     queryKey: ["workload", d.player.id],
     queryFn: () =>
@@ -187,8 +195,22 @@ function Overview({ d }: { d: Profile }) {
         </section>
       )}
       {(isGuardian || can.admin) && (
-        <section className="section panel" style={{ maxWidth: 640 }}>
-          <h3>Sharing with recruiters</h3>
+        <section className="section panel stack" style={{ maxWidth: 640 }}>
+          <h3>Consent</h3>
+          <label className="field">
+            <span>Filming and storing game video of {d.player.firstName}</span>
+            <select value={d.player.consentStatus} onChange={(e) => consent.mutate(e.target.value)}>
+              <option value="granted">Allowed</option>
+              <option value="revoked">Not allowed</option>
+              <option value="pending">Not decided yet</option>
+            </select>
+          </label>
+          {d.player.consentStatus !== "granted" && (
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+              Without consent, coaches are reminded not to feature {d.player.firstName} in shared video, and reels can't be sent outside the league.
+            </p>
+          )}
+          <h3 style={{ marginTop: 8 }}>Sharing with recruiters</h3>
           <p className="muted" style={{ margin: "6px 0 12px" }}>
             {d.player.externalShareApproved
               ? "Coaches and the player can send private, expiring links to reels. You can see every link and every view."
