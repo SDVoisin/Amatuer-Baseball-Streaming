@@ -279,7 +279,7 @@ export async function seed(db: Db, opts: { video?: boolean; innings?: number } =
         scheduledAt: new Date(now + dayOffset * 86400_000),
         awayTeamId: teams[a]!.id,
         homeTeamId: teams[h]!.id,
-        status: dayOffset < 0 ? "tagging" : "scheduled",
+        status: "scheduled",
       })
       .returning();
     games.push(g!);

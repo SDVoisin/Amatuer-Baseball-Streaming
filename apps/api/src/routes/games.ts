@@ -191,6 +191,8 @@ export async function gameRoutes(app: FastifyInstance) {
       logError: error,
       score: { away: game.awayScore, home: game.homeScore },
       lineScore,
+      /** Where the game stands, so unplayed half-innings can be left blank. */
+      through: replay ? { inning: replay.state.inning, half: replay.state.half } : null,
       batting: {
         away: bat.filter((b) => b.teamId === game.awayTeamId).sort(sortBat).map(battingRow),
         home: bat.filter((b) => b.teamId === game.homeTeamId).sort(sortBat).map(battingRow),

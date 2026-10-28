@@ -1,0 +1,39 @@
+import { type ReactNode, useEffect, useRef } from "react";
+
+export function Dialog({
+  open,
+  title,
+  onClose,
+  children,
+  footer,
+}: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="dlg-title">
+      {open && (
+        <>
+          <div className="dlg-head">
+            <h3 id="dlg-title">{title}</h3>
+            <button type="button" onClick={onClose} aria-label="Close">
+              ×
+            </button>
+          </div>
+          <div className="dlg-body">{children}</div>
+          {footer && <div className="dlg-foot">{footer}</div>}
+        </>
+      )}
+    </dialog>
+  );
+}
