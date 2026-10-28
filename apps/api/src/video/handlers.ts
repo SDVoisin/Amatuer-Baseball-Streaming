@@ -37,7 +37,7 @@ export const transcodeAsset: JobHandler = async (db, payload) => {
   }
 };
 
-const ANGLE_FALLBACK = ["cf", "high_home", "open_1b", "open_3b", "other"];
+const ANGLE_FALLBACK = ["cf", "high_home", "open_1b", "open_3b", "program", "other"];
 
 async function reelTitleCard(db: Db, playerId: string): Promise<TitleCard | undefined> {
   const [p] = await db.select().from(s.players).where(eq(s.players.id, playerId));
@@ -101,8 +101,9 @@ export const renderJob: JobHandler = async (db, payload) => {
       const w = toAssetTime(clip, { offsetMs: asset.offsetMs, durationMs: asset.durationMs });
       if (!w) continue;
       segments.push({
-        input: paths.master(asset.id, asset.originalFilename),
-        hasAudio: asset.hasAudio ?? false,
+        // A live-recorded program feed only exists as HLS; uploads keep their full-quality master.
+        input: asset.source === "live" ? path.join(paths.hlsDir(asset.id), "index.m3u8") : paths.master(asset.id, asset.originalFilename),
+        hasAudio: asset.hasAudio ?? asset.source === "live",
         startSec: w.startMs / 1000,
         durationSec: (w.endMs - w.startMs) / 1000,
         label: clip.title,

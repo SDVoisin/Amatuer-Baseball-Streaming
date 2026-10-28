@@ -1,0 +1,23 @@
+{
+  "name": "@diamond/field-agent",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs at the ballpark: records every camera, streams the program feed, uploads recordings, serves instant replay on the local network.",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "dev": "tsx watch src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@diamond/shared": "workspace:*",
+    "hls.js": "^1.7.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.12",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.5"
+  }
+}

@@ -5,7 +5,7 @@ import { type BattingLine, type PitchingLine, battingRates, formatAvg, formatIp,
 import { HttpError, assertCanViewGame, requireRole, requireUser, visibleTeamIds } from "../auth.js";
 import { schema as s } from "../db/client.js";
 import { rebuildGame, replayFromDb } from "../services/rebuild.js";
-import { fullAssetSource } from "../video/playback.js";
+import { fullAssetSource, isPlayable } from "../video/playback.js";
 
 const uuid = z.string().uuid();
 const idParam = z.object({ id: uuid });
@@ -130,7 +130,8 @@ export async function gameRoutes(app: FastifyInstance) {
         durationMs: a.durationMs,
         offsetMs: a.offsetMs,
         error: a.error,
-        playback: a.status === "ready" ? fullAssetSource(a) : null,
+        playback: isPlayable(a) && a.segmentDurations?.length ? fullAssetSource(a) : null,
+        source: a.source,
       })),
       rosters: {
         away: rosters.filter((r) => r.teamId === game.awayTeamId).map((r) => ({ jersey: r.jersey, id: r.player.id, name: `${r.player.firstName} ${r.player.lastName}`, bats: r.player.bats, throws: r.player.throws, position: r.player.primaryPosition })),

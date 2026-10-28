@@ -109,7 +109,7 @@ export type Position = (typeof POSITIONS)[number];
 
 export type Hand = "L" | "R" | "S";
 
-export const CAMERA_ANGLES = ["cf", "high_home", "open_1b", "open_3b", "other"] as const;
+export const CAMERA_ANGLES = ["cf", "high_home", "open_1b", "open_3b", "program", "other"] as const;
 export type CameraAngle = (typeof CAMERA_ANGLES)[number];
 
 export const CLIP_KINDS = ["pitch", "plate_appearance", "defense", "baserunning", "manual"] as const;

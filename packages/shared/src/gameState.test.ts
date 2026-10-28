@@ -291,3 +291,39 @@ describe("clips", () => {
     expect(issues.map((i) => i.problem)).toEqual(["too_close", "out_of_order", "missing_time"]);
   });
 });
+
+describe("live production", async () => {
+  const { requiredUploadKbps, scoreBugLines, ffmpegInputArgs } = await import("./live.js");
+  it("sizes upload bandwidth like Synergy", () => {
+    // 4,000 kbps program to YouTube and the platform + 3,000 overhead = 11,000; +20% = 13,200
+    const r = requiredUploadKbps({ programKbps: 4000, externalDestinations: 1, sendToPlatform: true });
+    expect(r.requiredKbps).toBe(11_000);
+    expect(r.recommendedKbps).toBe(13_200);
+  });
+  it("formats the score bug", () => {
+    const [l1, l2, l3] = scoreBugLines({
+      gameId: "g",
+      status: "live",
+      away: { name: "Hawks", shortName: "RIV", color: null, score: 2 },
+      home: { name: "Mariners", shortName: "LAK", color: null, score: 1 },
+      inning: 4,
+      half: "bottom",
+      outs: 1,
+      balls: 2,
+      strikes: 1,
+      bases: { 1: true, 2: false, 3: true },
+      batter: { id: "b", name: "Mateo Vargas", number: "15", today: "1-2", season: ".312 AVG" },
+      pitcher: { id: "p", name: "Jonah Barnes", number: "22", pitches: 61 },
+      lastPitch: { result: "ball", pitchType: "slider", velocityMph: 74.6 },
+      overlayVisible: true,
+      updatedAt: "",
+    });
+    expect(l1).toBe("RIV 2   LAK 1    BOT 4   2-1   1 OUT   ON 1ST & 3RD");
+    expect(l2).toBe("#15 Mateo Vargas   1-2   .312 AVG");
+    expect(l3).toBe("P: Jonah Barnes   61 P   LAST 75 MPH SLIDER");
+  });
+  it("maps camera addresses to FFmpeg inputs", () => {
+    expect(ffmpegInputArgs("rtsp://10.0.0.5/live")).toEqual(["-rtsp_transport", "tcp", "-timeout", "5000000", "-i", "rtsp://10.0.0.5/live"]);
+    expect(ffmpegInputArgs("v4l2:/dev/video0|alsa:hw:1")).toEqual(["-f", "v4l2", "-i", "/dev/video0", "-f", "alsa", "-i", "hw:1"]);
+  });
+});

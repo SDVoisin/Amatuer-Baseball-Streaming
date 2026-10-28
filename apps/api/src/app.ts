@@ -5,9 +5,12 @@ import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import { ZodError } from "zod";
 import { GameLogError } from "@diamond/shared";
-import { HttpError, SESSION_COOKIE, userFromSession } from "./auth.js";
+import { eq } from "drizzle-orm";
+import { HttpError, SESSION_COOKIE, deviceMayCall, hashToken, userFromSession } from "./auth.js";
 import { config } from "./config.js";
-import type { Db } from "./db/client.js";
+import { type Db, schema } from "./db/client.js";
+import { fieldRoutes } from "./routes/field.js";
+import { liveRoutes } from "./routes/live.js";
 import { assetRoutes } from "./routes/assets.js";
 import { authRoutes } from "./routes/auth.js";
 import { clipRoutes } from "./routes/clips.js";
@@ -45,7 +48,21 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
   app.addContentTypeParser("application/octet-stream", (_req, payload, done) => done(null, payload));
 
   app.decorateRequest("user", null);
-  app.addHook("onRequest", async (req) => {
+  app.decorateRequest("device", null);
+  app.addHook("onRequest", async (req, reply) => {
+    const auth = req.headers.authorization;
+    if (auth?.startsWith("Bearer fs_")) {
+      // A field server. It acts as an operator, but only on the routes field servers need.
+      const [server] = await deps.db
+        .select({ id: schema.fieldServers.id, fieldId: schema.fieldServers.fieldId, name: schema.fieldServers.name })
+        .from(schema.fieldServers)
+        .where(eq(schema.fieldServers.tokenHash, hashToken(auth.slice(7))));
+      if (!server) return reply.status(401).send({ error: "Unknown field server token" });
+      if (!deviceMayCall(req.url)) return reply.status(403).send({ error: "Field servers can't call this" });
+      req.device = server;
+      req.user = { id: server.id, email: `${server.id}@field`, name: server.name, role: "operator" };
+      return;
+    }
     req.user = await userFromSession(deps.db, req.cookies[SESSION_COOKIE]);
   });
 
@@ -71,6 +88,8 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
   await app.register(playerRoutes);
   await app.register(playlistRoutes);
   await app.register(shareRoutes);
+  await app.register(fieldRoutes);
+  await app.register(liveRoutes);
   await app.register(mediaRoutes);
 
   // Production: serve the built web app, with client-side routes falling back to index.html.

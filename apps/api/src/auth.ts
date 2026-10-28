@@ -167,3 +167,54 @@ export function verifyMediaToken(token: string, scope: string): boolean {
   const expected = crypto.createHmac("sha256", config.sessionSecret).update(`${scope}:${exp}`).digest("base64url").slice(0, 32);
   return expected.length === sig.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(sig));
 }
+
+// ─── Field servers (device tokens) ──────────────────────────────────────────
+
+export interface DevicePrincipal {
+  id: string;
+  fieldId: string;
+  name: string;
+}
+
+declare module "fastify" {
+  interface FastifyRequest {
+    device: DevicePrincipal | null;
+  }
+}
+
+export const hashToken = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
+export const newDeviceToken = () => `fs_${crypto.randomBytes(24).toString("base64url")}`;
+
+/** URLs a field server may call. Everything else needs a person's session. */
+const DEVICE_ROUTES = [/^\/api\/field\//, /^\/api\/time$/, /^\/api\/games\/[0-9a-f-]{36}\/live-state$/, /^\/api\/games\/[0-9a-f-]{36}\/assets$/, /^\/api\/assets\/[0-9a-f-]{36}(\/upload|\/complete)?(\?.*)?$/];
+export const deviceMayCall = (url: string) => DEVICE_ROUTES.some((r) => r.test(url.split("?")[0]!));
+
+export function requireDevice(req: FastifyRequest): DevicePrincipal {
+  if (!req.device) throw new HttpError(401, "Field server token required");
+  return req.device;
+}
+
+// ─── Secrets at rest (stream keys) ──────────────────────────────────────────
+
+const secretKey = () => crypto.createHash("sha256").update(`${config.sessionSecret}:secrets`).digest();
+
+export function encryptSecret(plain: string): string {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv("aes-256-gcm", secretKey(), iv);
+  const enc = Buffer.concat([c.update(plain, "utf8"), c.final()]);
+  return `enc:${Buffer.concat([iv, c.getAuthTag(), enc]).toString("base64")}`;
+}
+
+export function decryptSecret(stored: string | undefined | null): string | undefined {
+  if (!stored) return undefined;
+  if (!stored.startsWith("enc:")) return stored;
+  const buf = Buffer.from(stored.slice(4), "base64");
+  const d = crypto.createDecipheriv("aes-256-gcm", secretKey(), buf.subarray(0, 12));
+  d.setAuthTag(buf.subarray(12, 28));
+  return Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString("utf8");
+}
+
+export const maskSecret = (stored: string | undefined | null) => {
+  const plain = decryptSecret(stored);
+  return plain ? `••••${plain.slice(-4)}` : undefined;
+};

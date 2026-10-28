@@ -41,13 +41,23 @@ export async function assetRoutes(app: FastifyInstance) {
         sizeBytes: z.number().int().positive().max(200 * 1024 ** 3),
         angle: cameraAngleSchema,
         offsetMs: z.number().int().default(0),
+        // Set by a field server uploading a camera's full-quality recording after the game.
+        cameraId: z.string().uuid().optional(),
+        startedAt: z.number().int().optional(),
       })
       .parse(req.body);
     const [game] = await db.select({ id: s.games.id }).from(s.games).where(eq(s.games.id, gameId));
     if (!game) throw new HttpError(404, "Game not found");
     const [asset] = await db
       .insert(s.videoAssets)
-      .values({ gameId, angle: body.angle, originalFilename: body.filename, sizeBytes: body.sizeBytes, offsetMs: body.offsetMs })
+      .values({
+        gameId,
+        angle: body.angle,
+        originalFilename: body.filename,
+        sizeBytes: body.sizeBytes,
+        offsetMs: body.offsetMs,
+        ...(req.device && { source: "field_iso", cameraId: body.cameraId, startedAt: body.startedAt ? new Date(body.startedAt) : undefined }),
+      })
       .returning();
     await ensureDir(paths.assetDir(asset!.id));
     await fs.writeFile(paths.master(asset!.id, asset!.originalFilename), "");

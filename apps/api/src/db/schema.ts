@@ -23,7 +23,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { BattingLine, Lineups, PitchingLine, RunnerMove } from "@diamond/shared";
+import type { BattingLine, FieldServerStatus, Lineups, LiveState, PitchingLine, RecordingConfig, RunnerMove } from "@diamond/shared";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -168,6 +168,62 @@ export const fields = pgTable("fields", {
   createdAt: createdAt(),
 });
 
+// ─── Field equipment (Phase 2) ──────────────────────────────────────────────
+
+/** The PC at a field that runs the cameras, stream and recordings. */
+export const fieldServers = pgTable("field_servers", {
+  id: id(),
+  fieldId: uuid("field_id")
+    .notNull()
+    .references(() => fields.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  /** SHA-256 of the device token; the token itself is shown once when the server is added. */
+  tokenHash: text("token_hash").notNull().unique(),
+  tokenHint: text("token_hint").notNull(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  status: jsonb("status").$type<FieldServerStatus>(),
+  createdAt: createdAt(),
+});
+
+export const cameras = pgTable("cameras", {
+  id: id(),
+  fieldId: uuid("field_id")
+    .notNull()
+    .references(() => fields.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  /** cf | high_home | open_1b | open_3b | other */
+  angle: text("angle").notNull(),
+  /** rtsp://…, srt://…, v4l2:/dev/video0, decklink:…, test:… (see ffmpegInputArgs) */
+  inputUrl: text("input_url").notNull(),
+  /** This camera's microphone feeds the stream audio. */
+  audioSource: boolean("audio_source").notNull().default(false),
+  enabled: boolean("enabled").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: createdAt(),
+});
+
+/** Control-room commands waiting for (or answered by) a field server. */
+export const fieldCommands = pgTable(
+  "field_commands",
+  {
+    id: id(),
+    fieldServerId: uuid("field_server_id")
+      .notNull()
+      .references(() => fieldServers.id, { onDelete: "cascade" }),
+    gameId: uuid("game_id"),
+    type: text("type").notNull(),
+    payload: jsonb("payload").notNull().default({}),
+    /** queued | sent | done | failed */
+    status: text("status").notNull().default("queued"),
+    result: jsonb("result"),
+    createdBy: uuid("created_by"),
+    createdAt: createdAt(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+  },
+  (t) => [index("field_commands_pending").on(t.fieldServerId, t.status)],
+);
+
 // ─── Games and video ────────────────────────────────────────────────────────
 
 export const games = pgTable(
@@ -197,6 +253,15 @@ export const games = pgTable(
     half: text("half").notNull().default("top"),
     /** Set when the latest log can't be replayed (shown to the operator). */
     logError: text("log_error"),
+    /** Phase 2: how the field server records and streams this game (stream keys encrypted). */
+    recording: jsonb("recording").$type<RecordingConfig>(),
+    /** Phase 2: live production state (status, program camera, destinations, uploads). */
+    live: jsonb("live").$type<LiveState>(),
+    /** Control-room lock: one operator at a time. */
+    controlLockUserId: uuid("control_lock_user_id"),
+    controlLockAt: timestamp("control_lock_at", { withTimezone: true }),
+    /** Secret for the OBS overlay URL. */
+    overlayKey: text("overlay_key"),
     createdAt: createdAt(),
   },
   (t) => [index("games_season").on(t.seasonId, t.scheduledAt)],
@@ -224,6 +289,11 @@ export const videoAssets = pgTable(
     spriteCount: integer("sprite_count"),
     /** Where the file's first frame sits on the game clock (ms). */
     offsetMs: integer("offset_ms").notNull().default(0),
+    /** upload | live (program feed pushed from the field) | field_iso (camera recording from the field) */
+    source: text("source").notNull().default("upload"),
+    cameraId: uuid("camera_id"),
+    /** Server time the recording started (live and field recordings). */
+    startedAt: timestamp("started_at", { withTimezone: true }),
     /** Segment durations (seconds) of the HLS rendition, for building clip playlists. */
     segmentDurations: jsonb("segment_durations").$type<number[]>(),
     error: text("error"),

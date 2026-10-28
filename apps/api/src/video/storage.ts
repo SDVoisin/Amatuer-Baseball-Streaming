@@ -31,6 +31,8 @@ export const paths = {
   rendersDir: () => path.join(config.storageDir, "renders"),
   render: (renderId: string) => path.join(config.storageDir, "renders", `${safeId(renderId)}.mp4`),
   tmpDir: () => path.join(config.storageDir, "tmp"),
+  snapshotsDir: () => path.join(config.storageDir, "snapshots"),
+  snapshot: (cameraId: string) => path.join(config.storageDir, "snapshots", `${safeId(cameraId)}.jpg`),
 };
 
 export async function ensureDir(dir: string) {

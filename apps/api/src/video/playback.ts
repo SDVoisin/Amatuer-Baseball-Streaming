@@ -22,6 +22,9 @@ export interface ClipSource {
 
 type Asset = typeof s.videoAssets.$inferSelect;
 
+/** Processed uploads, and live program feeds while they're still coming in. */
+export const isPlayable = (a: Pick<Asset, "status">) => a.status === "ready" || a.status === "live";
+
 /** Find the segment range that covers [startMs, endMs) of an asset. */
 export function segmentRange(durations: number[], startMs: number, endMs: number) {
   let t = 0;
@@ -66,7 +69,7 @@ export function sourcesForClip(
 ): ClipSource[] {
   const out: ClipSource[] = [];
   for (const a of assets) {
-    if (a.status !== "ready" || !a.durationMs || !a.segmentDurations?.length) continue;
+    if (!isPlayable(a) || !a.durationMs || !a.segmentDurations?.length) continue;
     const w = toAssetTime(clip, { offsetMs: a.offsetMs, durationMs: a.durationMs });
     if (!w) continue;
     const r = segmentRange(a.segmentDurations, w.startMs, w.endMs);
@@ -81,7 +84,7 @@ export function sourcesForClip(
     });
   }
   // CF angle first: it's the default view for pitch-by-pitch review.
-  const order = ["cf", "high_home", "open_1b", "open_3b", "other"];
+  const order = ["cf", "high_home", "open_1b", "open_3b", "program", "other"];
   return out.sort((x, y) => order.indexOf(x.angle) - order.indexOf(y.angle));
 }
 
@@ -91,7 +94,7 @@ export async function readyAssetsForGames(db: Db, gameIds: string[]): Promise<Ma
   const rows = await db
     .select()
     .from(s.videoAssets)
-    .where(and(inArray(s.videoAssets.gameId, [...new Set(gameIds)]), eq(s.videoAssets.status, "ready")));
+    .where(and(inArray(s.videoAssets.gameId, [...new Set(gameIds)]), inArray(s.videoAssets.status, ["ready", "live"])));
   for (const r of rows) map.set(r.gameId, [...(map.get(r.gameId) ?? []), r]);
   return map;
 }
@@ -104,6 +107,7 @@ export function fullAssetSource(a: Asset, mediaBase = "/media") {
     angle: a.angle,
     offsetMs: a.offsetMs,
     durationMs: a.durationMs,
+    live: a.status === "live",
     url: `${mediaBase}/${token}/${a.id}/hls/index.m3u8`,
     sprites: a.spriteCount
       ? {

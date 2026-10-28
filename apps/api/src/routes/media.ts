@@ -35,7 +35,8 @@ async function sendFile(reply: FastifyReply, file: string, range?: string, downl
   const ext = file.slice(file.lastIndexOf("."));
   reply.header("Content-Type", TYPES[ext] ?? "application/octet-stream");
   reply.header("Accept-Ranges", "bytes");
-  reply.header("Cache-Control", ext === ".m3u8" ? "private, max-age=60" : "private, max-age=86400");
+  // Playlists can grow while a game is live, so they're never cached; segments never change.
+  reply.header("Cache-Control", ext === ".m3u8" ? "no-cache" : ext === ".jpg" ? "no-cache" : "private, max-age=86400");
   if (downloadName) reply.header("Content-Disposition", `attachment; filename="${downloadName.replace(/"/g, "")}"`);
   const m = range?.match(/^bytes=(\d*)-(\d*)$/);
   if (m && (m[1] || m[2])) {
@@ -85,6 +86,12 @@ export async function mediaRoutes(app: FastifyInstance) {
     if (!durations || first > last || last >= durations.length) return reply.status(404).send({ error: "Not found" });
     reply.header("Content-Type", TYPES[".m3u8"]).header("Cache-Control", "private, max-age=3600");
     return clipPlaylist(durations, first, last);
+  });
+
+  app.get<{ Params: { token: string; file: string } }>("/media/:token/snap/:file", async (req, reply) => {
+    const id = req.params.file.replace(/\.jpg$/, "");
+    if (!UUID.test(id) || !verifyMediaToken(req.params.token, `snap:${id}`)) return reply.status(403).send({ error: "Link expired" });
+    return sendFile(reply, paths.snapshot(id));
   });
 
   app.get<{ Params: { token: string; file: string }; Querystring: { download?: string } }>(
