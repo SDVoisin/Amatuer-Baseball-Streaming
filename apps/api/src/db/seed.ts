@@ -252,10 +252,6 @@ export async function seed(db: Db, opts: { video?: boolean; innings?: number } =
     .returning();
   const byEmail = Object.fromEntries(users.map((u) => [u.email, u]));
   await db.insert(s.userTeams).values({ userId: byEmail["coach@example.com"]!.id, teamId: hawks.id });
-  await db.insert(s.userPlayers).values([
-    { userId: byEmail["player@example.com"]!.id, playerId: hawksPlayers[3]!.id, relation: "self" },
-    { userId: byEmail["parent@example.com"]!.id, playerId: hawksPlayers[3]!.id, relation: "guardian" },
-  ]);
 
   // Schedule: a round of games; the first one is fully logged.
   const lineupFor = (teamId: string) => {
@@ -311,15 +307,25 @@ export async function seed(db: Db, opts: { video?: boolean; innings?: number } =
   const { error } = await rebuildGame(db, demo.id);
   if (error) throw new Error(`Demo game log did not replay: ${error}`);
 
-  // A coach playlist and a recruiting reel built from the demo game's clips.
-  const featured = hawksPlayers[3]!.id;
+  // Feature the Hawks hitter who had the best day: the demo player/parent accounts belong to them,
+  // and their at-bats make up the sample recruiting reel.
+  const best = await db.execute(sql`
+    select player_id as id from player_game_batting
+    where game_id = ${demo.id} and team_id = ${hawks.id}
+    order by (line->>'H')::int desc, (line->>'BB')::int desc, (line->>'PA')::int desc limit 1`);
+  const featured = (best.rows[0] as { id: string } | undefined)?.id ?? hawksPlayers[3]!.id;
+  await db.update(s.players).set({ externalShareApproved: true }).where(sql`id = ${featured}`);
+  await db.insert(s.userPlayers).values([
+    { userId: byEmail["player@example.com"]!.id, playerId: featured, relation: "self" },
+    { userId: byEmail["parent@example.com"]!.id, playerId: featured, relation: "guardian" },
+  ]);
   const paClips = await db.execute(sql`
     select c.id from clips c join clip_players cp on cp.clip_id = c.id
     where c.game_id = ${demo.id} and c.kind = 'plate_appearance' and cp.player_id = ${featured} and cp.role = 'batter'
     order by c.start_ms`);
   const [reel] = await db
     .insert(s.playlists)
-    .values({ ownerId: byEmail["coach@example.com"]!.id, title: "Recruiting reel — 2026", kind: "reel", playerId: featured, visibility: "team" })
+    .values({ ownerId: byEmail["coach@example.com"]!.id, title: "2026 at-bats", kind: "reel", playerId: featured, visibility: "team" })
     .returning();
   const ids = (paClips.rows as { id: string }[]).map((x) => x.id);
   if (ids.length) await db.insert(s.playlistItems).values(ids.map((clipId, i) => ({ playlistId: reel!.id, clipId, position: i + 1 })));

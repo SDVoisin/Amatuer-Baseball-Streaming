@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
+import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import { ZodError } from "zod";
 import { GameLogError } from "@diamond/shared";
@@ -70,5 +72,16 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
   await app.register(playlistRoutes);
   await app.register(shareRoutes);
   await app.register(mediaRoutes);
+
+  // Production: serve the built web app, with client-side routes falling back to index.html.
+  if (config.webDist && existsSync(config.webDist)) {
+    await app.register(fastifyStatic, { root: config.webDist, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method === "GET" && !req.url.startsWith("/api/") && !req.url.startsWith("/media/")) {
+        return reply.sendFile("index.html");
+      }
+      return reply.status(404).send({ error: "Not found" });
+    });
+  }
   return app;
 }

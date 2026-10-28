@@ -1,3 +1,5 @@
+# Development: `docker compose up -d postgres` and run the apps with `pnpm dev`.
+# Everything in containers: `docker compose --profile full up --build`.
 services:
   postgres:
     image: postgres:16
@@ -10,5 +12,31 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  api:
+    profiles: ["full"]
+    build: .
+    depends_on: [postgres]
+    environment:
+      DATABASE_URL: postgres://diamond:diamond@postgres:5432/diamond
+      SESSION_SECRET: ${SESSION_SECRET:-change-me-to-a-long-random-string}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:4000}
+      RUN_WORKER: "false"
+    ports:
+      - "4000:4000"
+    volumes:
+      - media:/data
+
+  worker:
+    profiles: ["full"]
+    build: .
+    depends_on: [postgres, api]
+    command: ["pnpm", "--filter", "@diamond/api", "worker"]
+    environment:
+      DATABASE_URL: postgres://diamond:diamond@postgres:5432/diamond
+      SESSION_SECRET: ${SESSION_SECRET:-change-me-to-a-long-random-string}
+    volumes:
+      - media:/data
+
 volumes:
   pgdata:
+  media:
