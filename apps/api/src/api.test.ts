@@ -344,3 +344,46 @@ describe("camcorder recordings split across files", () => {
     await app.inject({ method: "DELETE", url: `/api/assets/${c.id}`, headers: admin });
   });
 });
+
+describe("league setup", () => {
+  it("adds a season, a team and a pasted roster, and keeps coaches to their own team", async () => {
+    const admin = await login("admin@example.com");
+    const coach = await login("coach@example.com");
+    const season = (
+      await app.inject({ method: "POST", url: "/api/seasons", headers: admin, payload: { leagueId: seeded.leagueId, name: "2027 summer", year: 2027 } })
+    ).json().season;
+    expect(season.inningsPerGame).toBe(7);
+    expect((await app.inject({ method: "PATCH", url: `/api/seasons/${season.id}`, headers: admin, payload: { inningsPerGame: 9 } })).json().season.inningsPerGame).toBe(9);
+    expect((await app.inject({ method: "POST", url: "/api/seasons", headers: coach, payload: { leagueId: seeded.leagueId, name: "x", year: 2027 } })).statusCode).toBe(403);
+
+    const team = (await app.inject({ method: "POST", url: "/api/teams", headers: admin, payload: { seasonId: season.id, name: "GLC 17U Black", shortName: "GLC" } })).json().team;
+    const bulk = (rows: object[], who = admin) => app.inject({ method: "POST", url: `/api/teams/${team.id}/roster/bulk`, headers: who, payload: { players: rows } });
+    const first = await bulk([
+      { jerseyNumber: "40", firstName: "Holden", lastName: "Dietrich", primaryPosition: "CF" },
+      { jerseyNumber: "3", firstName: "Hayden", lastName: "Tunks", bats: "L", throws: "R" },
+    ]);
+    expect(first.json()).toEqual({ added: 2, updated: 0 });
+    // Pasting a corrected list updates the same players instead of adding them twice.
+    expect((await bulk([{ jerseyNumber: "4", firstName: "holden", lastName: "dietrich", gradYear: 2027 }])).json()).toEqual({ added: 0, updated: 1 });
+    const roster = (await app.inject({ method: "GET", url: `/api/teams/${team.id}`, headers: admin })).json().roster;
+    expect(roster).toHaveLength(2);
+    expect(roster.find((r: { player: { lastName: string } }) => r.player.lastName === "Dietrich")).toMatchObject({ jerseyNumber: "4", player: { gradYear: 2027, primaryPosition: "CF" } });
+
+    // The seeded coach coaches the Hawks, not this team.
+    expect((await bulk([{ firstName: "A", lastName: "B" }], coach)).statusCode).toBe(403);
+    const hawks = (await db.execute(sql`select team_id from user_teams limit 1`)).rows[0] as { team_id: string };
+    const own = await app.inject({ method: "POST", url: `/api/teams/${hawks.team_id}/roster/bulk`, headers: coach, payload: { players: [{ firstName: "New", lastName: "Kid" }] } });
+    expect(own.json()).toEqual({ added: 1, updated: 0 });
+
+    // A team on the schedule can't be removed; a game with pitches can only be cancelled.
+    const other = (await app.inject({ method: "POST", url: "/api/teams", headers: admin, payload: { seasonId: season.id, name: "Visitors", shortName: "VIS" } })).json().team;
+    const game = (
+      await app.inject({ method: "POST", url: "/api/games", headers: admin, payload: { seasonId: season.id, scheduledAt: "2027-06-01T18:00:00Z", awayTeamId: other.id, homeTeamId: team.id } })
+    ).json().game;
+    expect((await app.inject({ method: "DELETE", url: `/api/teams/${team.id}`, headers: admin })).statusCode).toBe(409);
+    expect((await app.inject({ method: "PATCH", url: `/api/games/${game.id}`, headers: admin, payload: { status: "postponed" } })).json().game.status).toBe("postponed");
+    expect((await app.inject({ method: "DELETE", url: `/api/games/${seeded.demoGameId}`, headers: admin })).statusCode).toBe(409);
+    expect((await app.inject({ method: "DELETE", url: `/api/games/${game.id}`, headers: admin })).statusCode).toBe(200);
+    expect((await app.inject({ method: "DELETE", url: `/api/teams/${other.id}`, headers: admin })).statusCode).toBe(200);
+  });
+});

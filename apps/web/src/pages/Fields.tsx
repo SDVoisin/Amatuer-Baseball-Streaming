@@ -35,16 +35,30 @@ export function FieldsPage() {
     onError: (e) => toast((e as Error).message, true),
   });
   const removeServer = useMutation({ mutationFn: (id: string) => api(`/api/field-servers/${id}`, { method: "DELETE" }), onSuccess: refresh });
+  const [fieldDialog, setFieldDialog] = useState<{ field: FieldView | null } | null>(null);
 
   return (
     <main className="page">
       <div className="page-head">
         <h1>Fields</h1>
+        {can.admin && (
+          <div className="actions">
+            <button className="btn primary" type="button" onClick={() => setFieldDialog({ field: null })}>
+              Add field
+            </button>
+          </div>
+        )}
       </div>
       <p className="muted" style={{ marginTop: -12, maxWidth: "70ch" }}>
         Each field has a computer in the press box running the Diamond field server. It records every camera, streams the game, and uploads the recordings afterwards.
       </p>
       {q.isLoading && <p className="muted">Loading…</p>}
+      {q.data && !q.data.fields.length && (
+        <div className="empty">
+          <p>No fields yet. Add each ballpark the league plays at; games, cameras and field servers belong to a field.</p>
+        </div>
+      )}
+      {fieldDialog && <FieldDialog field={fieldDialog.field} onClose={() => setFieldDialog(null)} />}
       {q.data?.fields.map((f) => {
         const server = f.servers[0];
         const st = server?.status;
@@ -56,6 +70,11 @@ export function FieldsPage() {
                 {f.address && <p className="muted" style={{ margin: "4px 0 0" }}>{f.address}</p>}
               </div>
               <div className="actions">
+                {can.admin && (
+                  <button className="btn ghost" type="button" onClick={() => setFieldDialog({ field: f })}>
+                    Edit field
+                  </button>
+                )}
                 {can.tag && (
                   <button className="btn" type="button" onClick={() => setCamDialog({ fieldId: f.id, cam: null })}>
                     Add camera
@@ -326,6 +345,54 @@ function ServerDialog({ fieldId, token, onClose, onCreated }: { fieldId: string 
           </button>
         </>
       )}
+    </Dialog>
+  );
+}
+
+function FieldDialog({ field, onClose }: { field: FieldView | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { toast } = useSession();
+  const leagues = useQuery({ queryKey: ["leagues"], queryFn: () => api<{ leagues: { id: string }[] }>("/api/leagues") });
+  const [form, setForm] = useState({ name: field?.name ?? "", address: field?.address ?? "" });
+  const save = useMutation({
+    mutationFn: () =>
+      field
+        ? api(`/api/fields/${field.id}`, { method: "PATCH", body: { name: form.name, address: form.address || null } })
+        : api("/api/fields", { body: { leagueId: leagues.data!.leagues[0]!.id, name: form.name, address: form.address || null } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["fields"] });
+      void qc.invalidateQueries({ queryKey: ["season"] });
+      toast(field ? "Field saved" : "Field added");
+      onClose();
+    },
+    onError: (e) => toast((e as Error).message, true),
+  });
+  return (
+    <Dialog
+      open
+      title={field ? `Edit ${field.name}` : "Add field"}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" type="button" disabled={!form.name.trim() || (!field && !leagues.data) || save.isPending} onClick={() => save.mutate()}>
+            {field ? "Save field" : "Add field"}
+          </button>
+        </>
+      }
+    >
+      <div className="stack">
+        <label className="field">
+          <span>Name</span>
+          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Riverside Park Diamond 1" autoFocus />
+        </label>
+        <label className="field">
+          <span>Address (optional)</span>
+          <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+        </label>
+      </div>
     </Dialog>
   );
 }

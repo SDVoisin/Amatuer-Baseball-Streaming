@@ -85,7 +85,7 @@ export async function gameRoutes(app: FastifyInstance) {
     const { id } = idParam.parse(req.params);
     const body = z
       .object({
-        status: z.enum(["scheduled", "live", "tagging", "ready", "final"]).optional(),
+        status: z.enum(["scheduled", "live", "tagging", "ready", "final", "postponed", "cancelled"]).optional(),
         scheduledAt: z.string().datetime({ offset: true }).optional(),
         fieldId: uuid.nullish(),
       })
@@ -98,6 +98,18 @@ export async function gameRoutes(app: FastifyInstance) {
       .returning();
     if (!game) throw new HttpError(404, "Game not found");
     return { game };
+  });
+
+  /** Remove a game entered by mistake. Games with pitches logged or video uploaded are kept. */
+  app.delete("/api/games/:id", async (req) => {
+    requireRole(req, "admin");
+    const { id } = idParam.parse(req.params);
+    const [logged] = await db.select({ id: s.logEntries.id }).from(s.logEntries).where(eq(s.logEntries.gameId, id)).limit(1);
+    const [video] = await db.select({ id: s.videoAssets.id }).from(s.videoAssets).where(eq(s.videoAssets.gameId, id)).limit(1);
+    if (logged || video) throw new HttpError(409, "This game has pitches or video. Mark it cancelled instead, or remove those first.");
+    const [gone] = await db.delete(s.games).where(eq(s.games.id, id)).returning({ id: s.games.id });
+    if (!gone) throw new HttpError(404, "Game not found");
+    return { ok: true };
   });
 
   app.get("/api/games/:id", async (req) => {

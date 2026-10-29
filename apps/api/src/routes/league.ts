@@ -4,7 +4,7 @@
 import { and, asc, eq, ilike, inArray, or } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { HttpError, canSeePrivateDetails, isStaff, linkedPlayerIds, requireRole, requireUser, visibleTeamIds } from "../auth.js";
+import { HttpError, assertCanManageTeam, canSeePrivateDetails, isStaff, linkedPlayerIds, requireRole, requireUser, visibleTeamIds } from "../auth.js";
 import { schema as s } from "../db/client.js";
 
 const uuid = z.string().uuid();
@@ -65,6 +65,17 @@ export async function leagueRoutes(app: FastifyInstance) {
     return { season };
   });
 
+  app.patch("/api/seasons/:id", async (req) => {
+    requireRole(req, "admin");
+    const { id } = idParam.parse(req.params);
+    const body = z
+      .object({ name: z.string().min(1).optional(), year: z.number().int().optional(), inningsPerGame: z.number().int().min(1).max(12).optional() })
+      .parse(req.body);
+    const [season] = await db.update(s.seasons).set(body).where(eq(s.seasons.id, id)).returning();
+    if (!season) throw new HttpError(404, "Season not found");
+    return { season };
+  });
+
   app.get("/api/seasons/:id", async (req) => {
     requireUser(req);
     const { id } = idParam.parse(req.params);
@@ -83,6 +94,86 @@ export async function leagueRoutes(app: FastifyInstance) {
       .parse(req.body);
     const [team] = await db.insert(s.teams).values(body).returning();
     return { team };
+  });
+
+  app.patch("/api/teams/:id", async (req) => {
+    requireRole(req, "admin");
+    const { id } = idParam.parse(req.params);
+    const body = z
+      .object({ name: z.string().min(1).optional(), shortName: z.string().min(1).max(6).optional(), color: z.string().nullish() })
+      .parse(req.body);
+    const [team] = await db.update(s.teams).set(body).where(eq(s.teams.id, id)).returning();
+    if (!team) throw new HttpError(404, "Team not found");
+    return { team };
+  });
+
+  app.delete("/api/teams/:id", async (req) => {
+    requireRole(req, "admin");
+    const { id } = idParam.parse(req.params);
+    const [used] = await db
+      .select({ id: s.games.id })
+      .from(s.games)
+      .where(or(eq(s.games.awayTeamId, id), eq(s.games.homeTeamId, id)))
+      .limit(1);
+    if (used) throw new HttpError(409, "This team has games on the schedule. Remove those games first.");
+    await db.delete(s.teams).where(eq(s.teams.id, id));
+    return { ok: true };
+  });
+
+  /**
+   * Add a whole roster at once (pasted from a spreadsheet). A player already on this team with the
+   * same name is updated rather than added twice, so pasting a corrected list is safe.
+   */
+  app.post("/api/teams/:id/roster/bulk", async (req) => {
+    const user = requireRole(req, "coach", "operator");
+    const { id } = idParam.parse(req.params);
+    await assertCanManageTeam(db, user, id);
+    const { players } = z
+      .object({
+        players: z
+          .array(
+            playerBody.pick({ firstName: true, lastName: true, bats: true, throws: true, primaryPosition: true, gradYear: true }).extend({
+              jerseyNumber: z.string().max(3).nullish(),
+            }),
+          )
+          .min(1)
+          .max(60),
+      })
+      .parse(req.body);
+    const [team] = await db.select({ id: s.teams.id }).from(s.teams).where(eq(s.teams.id, id));
+    if (!team) throw new HttpError(404, "Team not found");
+    const current = await db
+      .select({ player: s.players })
+      .from(s.rosterEntries)
+      .innerJoin(s.players, eq(s.players.id, s.rosterEntries.playerId))
+      .where(eq(s.rosterEntries.teamId, id));
+    const key = (f: string, l: string) => `${f.trim().toLowerCase()} ${l.trim().toLowerCase()}`;
+    const byName = new Map(current.map((r) => [key(r.player.firstName, r.player.lastName), r.player]));
+    let added = 0;
+    let updated = 0;
+    await db.transaction(async (tx) => {
+      for (const { jerseyNumber, ...p } of players) {
+        const existing = byName.get(key(p.firstName, p.lastName));
+        // Only fill in what the pasted row gives; the name already matches, so it's left as entered.
+        const { firstName: _f, lastName: _l, ...rest } = p;
+        const details = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== null && v !== ""));
+        let playerId: string;
+        if (existing) {
+          await tx.update(s.players).set(details).where(eq(s.players.id, existing.id));
+          playerId = existing.id;
+          updated++;
+        } else {
+          const [created] = await tx.insert(s.players).values({ ...p, firstName: p.firstName.trim(), lastName: p.lastName.trim() }).returning();
+          playerId = created!.id;
+          added++;
+        }
+        await tx
+          .insert(s.rosterEntries)
+          .values({ teamId: id, playerId, jerseyNumber: jerseyNumber ?? null })
+          .onConflictDoUpdate({ target: [s.rosterEntries.teamId, s.rosterEntries.playerId], set: { jerseyNumber: jerseyNumber ?? null } });
+      }
+    });
+    return { added, updated };
   });
 
   app.get("/api/teams/:id", async (req) => {
@@ -110,8 +201,9 @@ export async function leagueRoutes(app: FastifyInstance) {
   });
 
   app.post("/api/teams/:id/roster", async (req) => {
-    requireRole(req, "coach", "operator");
+    const user = requireRole(req, "coach", "operator");
     const { id } = idParam.parse(req.params);
+    await assertCanManageTeam(db, user, id);
     const body = z.object({ playerId: uuid, jerseyNumber: z.string().max(3).nullish() }).parse(req.body);
     const [entry] = await db
       .insert(s.rosterEntries)
@@ -122,8 +214,11 @@ export async function leagueRoutes(app: FastifyInstance) {
   });
 
   app.delete("/api/roster/:id", async (req) => {
-    requireRole(req, "coach", "operator");
+    const user = requireRole(req, "coach", "operator");
     const { id } = idParam.parse(req.params);
+    const [entry] = await db.select().from(s.rosterEntries).where(eq(s.rosterEntries.id, id));
+    if (!entry) throw new HttpError(404, "Not on the roster");
+    await assertCanManageTeam(db, user, entry.teamId);
     await db.delete(s.rosterEntries).where(eq(s.rosterEntries.id, id));
     return { ok: true };
   });
@@ -135,6 +230,15 @@ export async function leagueRoutes(app: FastifyInstance) {
       .object({ leagueId: uuid, name: z.string().min(1), address: z.string().nullish(), notes: z.string().nullish() })
       .parse(req.body);
     const [field] = await db.insert(s.fields).values(body).returning();
+    return { field };
+  });
+
+  app.patch("/api/fields/:id", async (req) => {
+    requireRole(req, "admin");
+    const { id } = idParam.parse(req.params);
+    const body = z.object({ name: z.string().min(1).optional(), address: z.string().nullish(), notes: z.string().nullish() }).parse(req.body);
+    const [field] = await db.update(s.fields).set(body).where(eq(s.fields.id, id)).returning();
+    if (!field) throw new HttpError(404, "Field not found");
     return { field };
   });
 

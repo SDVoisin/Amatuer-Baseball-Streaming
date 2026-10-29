@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link, NavLink, Route, Routes, useParams } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Route, Routes, useNavigate, useParams } from "react-router";
 import { type BoxScore, type Clip, type GameDetail, api } from "../api";
 import { ClipPlaylist } from "../components/ClipPlaylist";
+import { Dialog } from "../components/Dialog";
 import { VideoPlayer } from "../components/VideoPlayer";
 import { ANGLE_NAMES, formatDateTime, pct } from "../format";
 import { useSession } from "../session";
@@ -23,6 +24,14 @@ export function GamePage() {
   if (q.error) return <main className="page"><p className="error-text">{(q.error as Error).message}</p></main>;
   if (!q.data) return <main className="page"><p className="muted">Loading game…</p></main>;
   const d = q.data;
+  return <GameView d={d} />;
+}
+
+function GameView({ d }: { d: GameDetail }) {
+  const { can } = useSession();
+  const [editing, setEditing] = useState(false);
+  const id = d.game.id;
+  const off = d.game.status === "postponed" || d.game.status === "cancelled";
   return (
     <main className="page" style={{ maxWidth: 1480 }}>
       <div className="page-head">
@@ -32,15 +41,23 @@ export function GamePage() {
           </h1>
           <p className="muted row" style={{ margin: "6px 0 0" }}>
             {d.game.status === "live" && <span className="pill live">Live</span>}
+            {off && <span className="pill">{d.game.status === "postponed" ? "Postponed" : "Cancelled"}</span>}
             {formatDateTime(d.game.scheduledAt)}
             {d.field && ` at ${d.field.name}`}
+            {can.tag && (
+              <button className="btn ghost small" type="button" onClick={() => setEditing(true)}>
+                Edit game
+              </button>
+            )}
           </p>
         </div>
-        <div className="actions condensed" style={{ fontSize: 40, fontWeight: 800 }} aria-label="Score">
-          <span className="num">
-            {d.game.awayScore}–{d.game.homeScore}
-          </span>
-        </div>
+        {!["scheduled", "postponed", "cancelled"].includes(d.game.status) && (
+          <div className="actions condensed" style={{ fontSize: 40, fontWeight: 800 }} aria-label="Score">
+            <span className="num">
+              {d.game.awayScore}–{d.game.homeScore}
+            </span>
+          </div>
+        )}
       </div>
       {d.game.logError && (
         <div className="notice bad">
@@ -65,6 +82,7 @@ export function GamePage() {
         <Route path="lineups" element={<LineupsTab game={d} />} />
         <Route path="video" element={<GameVideoTab game={d} />} />
       </Routes>
+      {can.tag && <EditGameDialog game={d} open={editing} onClose={() => setEditing(false)} />}
     </main>
   );
 }
@@ -227,5 +245,120 @@ function WatchTab({ game }: { game: GameDetail }) {
         />
       )}
     </>
+  );
+}
+
+/** Reschedule, move, postpone or cancel a game; admins can delete one entered by mistake. */
+function EditGameDialog({ game, open, onClose }: { game: GameDetail; open: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const { can, toast } = useSession();
+  const season = useQuery({
+    queryKey: ["season", game.game.seasonId],
+    queryFn: () => api<{ fields: { id: string; name: string }[] }>(`/api/seasons/${game.game.seasonId}`),
+    enabled: open,
+  });
+  const local = (iso: string) => {
+    const d = new Date(iso);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  };
+  const [form, setForm] = useState({ when: "", fieldId: "", status: "scheduled" });
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setForm({ when: local(game.game.scheduledAt), fieldId: game.game.fieldId ?? "", status: game.game.status });
+      setConfirmDelete(false);
+    }
+  }, [open, game]);
+  const save = useMutation({
+    mutationFn: () =>
+      api(`/api/games/${game.game.id}`, {
+        method: "PATCH",
+        body: { scheduledAt: new Date(form.when).toISOString(), fieldId: form.fieldId || null, ...(form.status !== game.game.status && { status: form.status }) },
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["game", game.game.id] });
+      void qc.invalidateQueries({ queryKey: ["games"] });
+      toast("Game saved");
+      onClose();
+    },
+    onError: (e) => toast((e as Error).message, true),
+  });
+  const remove = useMutation({
+    mutationFn: () => api(`/api/games/${game.game.id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["games"] });
+      toast("Game deleted");
+      nav("/games");
+    },
+    onError: (e) => toast((e as Error).message, true),
+  });
+  // Only an unplayed game can be postponed or cancelled.
+  const canChangeStatus = ["scheduled", "postponed", "cancelled"].includes(game.game.status);
+  return (
+    <Dialog
+      open={open}
+      title="Edit game"
+      onClose={onClose}
+      footer={
+        <>
+          {can.admin && (
+            <button
+              className="btn danger"
+              type="button"
+              style={{ marginRight: "auto" }}
+              disabled={remove.isPending}
+              onClick={() => (confirmDelete ? remove.mutate() : setConfirmDelete(true))}
+            >
+              {confirmDelete ? "Yes, delete this game" : "Delete game"}
+            </button>
+          )}
+          <button className="btn" type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" type="button" disabled={!form.when || save.isPending} onClick={() => save.mutate()}>
+            Save game
+          </button>
+        </>
+      }
+    >
+      <div className="stack">
+        <label className="field">
+          <span>Date and time</span>
+          <input type="datetime-local" value={form.when} onChange={(e) => setForm({ ...form, when: e.target.value })} />
+        </label>
+        <label className="field">
+          <span>Field</span>
+          <select value={form.fieldId} onChange={(e) => setForm({ ...form, fieldId: e.target.value })}>
+            <option value="">No field set</option>
+            {(season.data?.fields ?? []).map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {canChangeStatus && (
+          <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 6 }}>
+            <legend style={{ fontSize: 13, color: "var(--ink-2)", marginBottom: 6 }}>Status</legend>
+            {[
+              ["scheduled", "On the schedule"],
+              ["postponed", "Postponed (new date to come)"],
+              ["cancelled", "Cancelled"],
+            ].map(([v, label]) => (
+              <label key={v} className="row" style={{ gap: 8 }}>
+                <input type="radio" name="status" checked={form.status === v} onChange={() => setForm({ ...form, status: v! })} />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {confirmDelete && (
+          <p className="error-text" style={{ margin: 0, fontSize: 13 }}>
+            Deleting removes the game from the schedule. Games with pitches or video can't be deleted; mark them cancelled instead.
+          </p>
+        )}
+      </div>
+    </Dialog>
   );
 }

@@ -12,6 +12,8 @@ const STATUS_TEXT: Record<string, string> = {
   tagging: "Being tagged",
   ready: "Clips ready",
   final: "Final",
+  postponed: "Postponed",
+  cancelled: "Cancelled",
 };
 
 function videoStatus(g: GameListItem) {

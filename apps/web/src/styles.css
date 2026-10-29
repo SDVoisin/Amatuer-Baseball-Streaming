@@ -341,7 +341,8 @@ table.stats td {
   white-space: nowrap;
 }
 table.stats th:first-child,
-table.stats td:first-child {
+table.stats td:first-child,
+table.stats .text {
   text-align: left;
 }
 table.stats thead th {
@@ -1265,4 +1266,57 @@ details.settings > summary {
   border-radius: 4px;
   padding: 8px 10px;
   word-break: break-all;
+}
+
+/* ── League setup ── */
+.league-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: var(--s5);
+  align-items: start;
+}
+.team-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.team-list button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 10px var(--s3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-panel);
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.team-list button .muted {
+  margin-left: auto;
+  font-size: 13px;
+}
+.team-list button:hover {
+  background: var(--sheet);
+}
+.team-list button[aria-pressed="true"] {
+  background: var(--sheet);
+  border-color: var(--rule-strong);
+  font-weight: 600;
+}
+.swatch {
+  width: 10px;
+  height: 22px;
+  border-radius: 2px;
+  flex: none;
+}
+@media (max-width: 800px) {
+  .league-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

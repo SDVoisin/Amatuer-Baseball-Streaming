@@ -8,6 +8,7 @@ import { ClipsPage } from "./pages/Clips";
 import { FieldsPage } from "./pages/Fields";
 import { OverlayPage } from "./pages/Overlay";
 import { GamePage } from "./pages/Game";
+import { LeaguePage } from "./pages/League";
 import { GamesPage } from "./pages/Games";
 import { LoginPage } from "./pages/Login";
 import { PlayerPage } from "./pages/Player";
@@ -42,6 +43,7 @@ function Shell() {
           {me.user.role !== "recruiter" && <NavLink to="/clips">Video search</NavLink>}
           <NavLink to="/players">Players</NavLink>
           <NavLink to="/playlists">Playlists</NavLink>
+          {can.coach && <NavLink to="/league">League</NavLink>}
           {can.coach && <NavLink to="/fields">Fields</NavLink>}
         </nav>
         <div className="who">
@@ -84,6 +86,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/playlists" element={<PlaylistsPage />} />
               <Route path="/playlists/:id" element={<PlaylistPage />} />
               <Route path="/fields" element={<FieldsPage />} />
+              <Route path="/league" element={<LeaguePage />} />
               <Route path="*" element={<div className="page"><h1>Page not found</h1><p><Link to="/">Go to the schedule</Link></p></div>} />
             </Route>
           </Routes>

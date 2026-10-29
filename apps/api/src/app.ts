@@ -69,7 +69,7 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.message });
     if (err instanceof ZodError) {
-      return reply.status(400).send({ error: "Invalid request", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
+      return reply.status(400).send({ error: describeIssues(err), issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
     }
     if (err instanceof GameLogError) return reply.status(422).send({ error: err.message, entryId: err.entryId });
     const status = (err as { statusCode?: number }).statusCode;
@@ -103,4 +103,27 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
     });
   }
   return app;
+}
+
+/** A readable sentence for the first problem in a request ("Short name can't be empty"). */
+export function describeIssues(err: ZodError): string {
+  const i = err.issues[0];
+  if (!i) return "Invalid request";
+  const field = [...i.path].reverse().find((p) => typeof p === "string") as string | undefined;
+  const name = field
+    ? field
+        .replace(/Id$/, "")
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .replace(/^./, (c) => c.toUpperCase())
+        .replace(/\b([A-Z])([a-z]+)/g, (m, a, b, off) => (off === 0 ? m : a.toLowerCase() + b))
+    : "Request";
+  const issue = i as { code: string; minimum?: number | bigint; maximum?: number | bigint; origin?: string; input?: unknown };
+  if (issue.code === "invalid_type" && issue.input === undefined) return `${name} is required`;
+  if (issue.code === "too_small" && issue.origin === "string") return Number(issue.minimum) <= 1 ? `${name} can't be empty` : `${name} must be at least ${issue.minimum} characters`;
+  if (issue.code === "too_big" && issue.origin === "string") return `${name} can be at most ${issue.maximum} characters`;
+  if (issue.code === "too_small") return `${name} must be at least ${issue.minimum}`;
+  if (issue.code === "too_big") return `${name} can be at most ${issue.maximum}`;
+  if (issue.code === "invalid_format" || issue.code === "invalid_string") return `${name} isn't valid`;
+  if (issue.code === "invalid_value" || issue.code === "invalid_enum_value") return `${name} isn't one of the allowed choices`;
+  return `${name}: ${i.message}`;
 }

@@ -107,6 +107,19 @@ export async function visibleTeamIds(db: Db, user: AuthUser): Promise<string[] |
   return [...new Set(rows.map((r) => r.teamId))];
 }
 
+/** Admins and operators manage every team; a coach manages the teams they're assigned to. */
+export async function assertCanManageTeam(db: Db, user: AuthUser, teamId: string) {
+  if (user.role === "admin" || user.role === "operator") return;
+  if (user.role === "coach") {
+    const [mine] = await db
+      .select({ teamId: s.userTeams.teamId })
+      .from(s.userTeams)
+      .where(and(eq(s.userTeams.userId, user.id), eq(s.userTeams.teamId, teamId)));
+    if (mine) return;
+  }
+  throw new HttpError(403, "You can only change the roster of a team you coach");
+}
+
 export async function assertCanViewGame(db: Db, user: AuthUser, gameId: string) {
   const teams = await visibleTeamIds(db, user);
   if (teams === "all") return;

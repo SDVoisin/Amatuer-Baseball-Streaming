@@ -137,6 +137,7 @@ export interface GameDetail {
   game: {
     id: string;
     seasonId: string;
+    fieldId: string | null;
     scheduledAt: string;
     status: string;
     awayTeamId: string;
