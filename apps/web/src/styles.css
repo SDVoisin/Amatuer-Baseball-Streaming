@@ -6,33 +6,33 @@
 @import "@fontsource/barlow-condensed/800.css";
 
 /*
- * Diamond Insights — visual system, matching the diamondinsightsnetwork.com design.
- * Pitch green chrome with an orange accent on warm cream paper. Barlow Condensed, set in capitals,
- * for headings and numerals; IBM Plex Sans for everything people read. Balls, strikes and outs
- * keep their scoreboard bulb colors (green, amber, red).
+ * Diamond Insights — visual system.
+ * Navy chrome and dark-grey stages on cool light-grey paper, with the badge's red as the accent.
+ * Barlow Condensed, set in capitals, for headings and numerals; IBM Plex Sans for everything
+ * people read. Balls, strikes and outs keep their scoreboard bulb colors (green, amber, red).
  */
 :root {
-  --board: #14301f; /* pitch green: app chrome */
-  --board-2: #1e4430; /* raised panel on the board */
-  --stage: #0e2116; /* behind video, footers */
-  --paper: #f4f1ea; /* page */
+  --board: #14223f; /* navy: app chrome */
+  --board-2: #22324f; /* raised panel on the board */
+  --stage: #262c35; /* dark grey: behind video */
+  --paper: #eef0f3; /* page */
   --sheet: #ffffff; /* tables, panels on paper */
-  --sand: #e9e3d5; /* quiet fills on paper */
-  --ink: #1a2420;
-  --ink-2: #44524b; /* secondary text */
-  --rule: #d9d3c5;
-  --rule-strong: #bfb6a2;
-  --on-board: #f4f1ea;
-  --on-board-2: #b9c6bd;
-  --orange: #e0773a; /* accent on the board: buttons, active marks */
-  --rust: #b4531f; /* accent on paper: links, labels */
-  --rust-dark: #8a3d14;
+  --sand: #e3e6eb; /* quiet fills on paper */
+  --ink: #1f252d;
+  --ink-2: #4b5562; /* secondary text */
+  --rule: #d5d9e0;
+  --rule-strong: #aeb5c0;
+  --on-board: #f3f5f8;
+  --on-board-2: #b4bfd1;
+  --signal: #d31729; /* the badge's red: active marks, stripes */
+  --link: #1f4f99; /* links on paper */
+  --link-hover: #14223f;
   --ball: #3dbe6c;
   --strike: #f2b33d;
   --out: #e2483d;
-  --bulb-off: #2b5544;
-  --accent: #14301f;
-  --focus: #b4531f;
+  --bulb-off: #2c3d5e;
+  --accent: #14223f;
+  --focus: #1f4f99;
   --danger: #b4261c;
 
   --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -90,23 +90,23 @@ h3 {
 }
 
 a {
-  color: var(--rust);
+  color: var(--link);
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
 }
 :where(a):hover {
-  color: var(--rust-dark);
+  color: var(--link-hover);
 }
 
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
-/* On the green board the orange shows better. */
+/* On the navy board a light ring shows better. */
 .topbar :focus-visible,
 .login .art :focus-visible,
 .board :focus-visible {
-  outline-color: var(--orange);
+  outline-color: var(--on-board);
 }
 
 .num {
@@ -191,7 +191,7 @@ a {
 }
 .topbar nav a.active {
   color: var(--on-board);
-  border-bottom-color: var(--orange);
+  border-bottom-color: var(--signal);
 }
 .topbar .who {
   margin-left: auto;
@@ -399,7 +399,7 @@ table.stats thead th {
   background: var(--sheet);
 }
 table.stats tbody tr:hover {
-  background: #faf8f3;
+  background: #f7f8fa;
 }
 table.stats td.click {
   cursor: pointer;
@@ -664,10 +664,10 @@ table.stats td.click {
   color: var(--ink);
 }
 .cliplist button:hover {
-  background: #f7f4ec;
+  background: #f4f6f8;
 }
 .cliplist li.current button {
-  background: #efeadf;
+  background: #e8ebef;
   box-shadow: inset 4px 0 0 var(--board);
 }
 .cliplist .t {
@@ -1008,7 +1008,7 @@ dialog .dlg-foot {
   justify-content: space-between;
 }
 .login .art {
-  border-right: 6px solid var(--orange);
+  border-right: 6px solid var(--signal);
 }
 .login .art h1 {
   font-size: 72px;
@@ -1039,7 +1039,7 @@ dialog .dlg-foot {
   .login .art {
     padding: var(--s5);
     border-right: 0;
-    border-bottom: 6px solid var(--orange);
+    border-bottom: 6px solid var(--signal);
   }
   .login .art h1 {
     font-size: 46px;
@@ -1317,7 +1317,7 @@ details.settings > summary {
 .code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
-  background: #efeadf;
+  background: #e8ebef;
   border-radius: 4px;
   padding: 8px 10px;
   word-break: break-all;

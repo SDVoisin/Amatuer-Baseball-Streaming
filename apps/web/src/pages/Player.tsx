@@ -383,7 +383,7 @@ function Charts({ playerId }: { playerId: string }) {
           dots={spray.map((s) => ({
             angle: s.angle,
             ft: s.distanceFt,
-            color: (s.outcome && HIT_COLOR[s.outcome]) || "#a39b8a",
+            color: (s.outcome && HIT_COLOR[s.outcome]) || "#9aa3b0",
             title: `${label(s.outcome) || "Out"}${s.battedBallType ? `, ${label(s.battedBallType)}` : ""}`,
           }))}
         />
@@ -395,7 +395,7 @@ function Charts({ playerId }: { playerId: string }) {
             </span>
           ))}
           <span>
-            <i style={{ background: "#a39b8a" }} />
+            <i style={{ background: "#9aa3b0" }} />
             Out
           </span>
         </div>
@@ -441,9 +441,9 @@ function Sparkline({ points, unit }: { points: { date: string; value: number }[]
   const y = (v: number) => h - 14 - ((v - lo) / Math.max(1e-9, hi - lo)) * (h - 28);
   return (
     <svg width={w} height={h} role="img" aria-label={`From ${vals[0]} to ${vals.at(-1)} ${unit}`} className="chart-svg">
-      <polyline fill="none" stroke="#14301f" strokeWidth="2" points={points.map((p) => `${x(p.date)},${y(p.value)}`).join(" ")} />
+      <polyline fill="none" stroke="#14223f" strokeWidth="2" points={points.map((p) => `${x(p.date)},${y(p.value)}`).join(" ")} />
       {points.map((p) => (
-        <circle key={p.date} cx={x(p.date)} cy={y(p.value)} r="3.5" fill="#14301f" />
+        <circle key={p.date} cx={x(p.date)} cy={y(p.value)} r="3.5" fill="#14223f" />
       ))}
     </svg>
   );
