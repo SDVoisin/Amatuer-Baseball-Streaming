@@ -35,3 +35,39 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm --filter @diamond/web build
+
+  # Build the production image and start it the way a league would deploy it.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t diamond .
+      - name: Refuses to start with unsafe settings
+        run: |
+          set +e
+          docker run --rm -e DATABASE_URL=postgres://x@y/z -e SESSION_SECRET=short -e WEB_ORIGIN=http://example.org diamond pnpm --filter @diamond/api start > out.txt 2>&1
+          code=$?
+          cat out.txt
+          test $code -ne 0 && grep -q "SESSION_SECRET must be" out.txt
+      - name: Start Postgres and the app
+        run: |
+          docker network create diamond
+          docker run -d --name db --network diamond -e POSTGRES_USER=diamond -e POSTGRES_PASSWORD=diamond -e POSTGRES_DB=diamond postgres:16
+          for i in $(seq 1 30); do docker exec db pg_isready -U diamond && break; sleep 2; done
+          docker run -d --name app --network diamond -p 4000:4000 \
+            -e DATABASE_URL=postgres://diamond:diamond@db:5432/diamond \
+            -e SESSION_SECRET=$(openssl rand -base64 48) \
+            -e WEB_ORIGIN=http://localhost:4000 \
+            diamond
+          for i in $(seq 1 60); do curl -fsS localhost:4000/api/health && break; sleep 2; done
+          docker logs app | tail -20
+      - name: Smoke test
+        run: |
+          curl -fsS localhost:4000/api/health | grep -q '"ok":true'
+          curl -fsSI localhost:4000/ | grep -qi "content-security-policy"
+          curl -fsS localhost:4000/games | grep -q '<div id="root">'
+          docker exec app pnpm league:setup "CI League" admin@example.com "CI Admin" | tee setup.txt
+          grep -q "/welcome/" setup.txt
+          docker exec app sh -c 'ffmpeg -version | head -1'
+          test "$(docker inspect --format '{{.State.Health.Status}}' app)" != "unhealthy"
