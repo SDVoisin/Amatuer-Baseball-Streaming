@@ -7,7 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { HLS_SEGMENT_SEC, SPRITE, ensureDir } from "./storage.js";
 
-function run(cmd: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
+export function run(cmd: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
@@ -138,6 +138,11 @@ export interface RenderSegment {
   hasAudio: boolean;
   startSec: number;
   durationSec: number;
+  /**
+   * Seek by decoding from the start of the input (exact, by frame position) instead of by
+   * timestamp. Used for HLS inputs, whose timestamps don't start at 0.
+   */
+  exactSeek?: boolean;
   /** Optional caption burned into the lower-left corner. */
   label?: string;
 }
@@ -209,13 +214,14 @@ export async function renderMp4(segments: RenderSegment[], out: string, workDir:
         `drawtext=fontfile='${filterPath(font)}':textfile='${filterPath(tf)}':fontcolor=white:fontsize=28:box=1:boxcolor=black@0.55:boxborderw=12:x=32:y=h-text_h-40`,
       );
     }
+    const seek = ["-ss", seg.startSec.toFixed(3)];
     await run("ffmpeg", [
       "-y",
-      "-ss",
-      seg.startSec.toFixed(3),
+      ...(seg.exactSeek ? ["-allowed_extensions", "ALL"] : seek),
       "-i",
       seg.input,
       ...(seg.hasAudio ? [] : ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]),
+      ...(seg.exactSeek ? seek : []),
       "-t",
       seg.durationSec.toFixed(3),
       "-map",

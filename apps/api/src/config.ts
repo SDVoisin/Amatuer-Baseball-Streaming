@@ -29,6 +29,12 @@ export const config = {
   mediaTokenTtlSec: 6 * 60 * 60,
   isProduction,
   trustProxy: trustProxy(),
+  /**
+   * Keep each uploaded original after it's processed (KEEP_ORIGINALS=false deletes it). Originals
+   * are ~4x the size of the 720p playback copy and only used for full-quality MP4 exports;
+   * without them, exports come from the 720p copy.
+   */
+  keepOriginals: process.env.KEEP_ORIGINALS !== "false",
 };
 
 /** Refuse to start a production server with settings that would be unsafe. */

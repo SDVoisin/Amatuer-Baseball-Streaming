@@ -1,14 +1,17 @@
 /**
  * Background job handlers: transcode an uploaded game file, and render MP4 clips/reels.
  */
+import { existsSync } from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { asc, eq } from "drizzle-orm";
 import { type BattingLine, type PitchingLine, addBatting, addPitching, battingRates, emptyBattingLine, emptyPitchingLine, formatAvg, formatIp } from "@diamond/shared";
 import type { Db } from "../db/client.js";
 import { schema as s } from "../db/client.js";
+import { config } from "../config.js";
 import type { JobHandler } from "../jobs.js";
 import { type RenderSegment, type TitleCard, makeSprites, probe, renderMp4, transcodeToHls } from "./ffmpeg.js";
-import { clipFileWindows } from "./playback.js";
+import { clipFileWindows, segmentRange } from "./playback.js";
 import { placeFollowers } from "./placement.js";
 import { paths } from "./storage.js";
 
@@ -31,6 +34,7 @@ export const transcodeAsset: JobHandler = async (db, payload) => {
       .set({ status: "ready", segmentDurations, spriteCount })
       .where(eq(s.videoAssets.id, assetId));
     await placeFollowers(db, assetId);
+    if (!config.keepOriginals) await fs.rm(master, { force: true });
   } catch (err) {
     await db
       .update(s.videoAssets)
@@ -39,6 +43,15 @@ export const transcodeAsset: JobHandler = async (db, payload) => {
     throw err;
   }
 };
+
+/** A local playlist of an asset's segments first..last, for rendering from its HLS copy. */
+function hlsPlaylist(assetId: string, durations: number[], first: number, last: number): string {
+  const segs = durations.slice(first, last + 1);
+  const lines = ["#EXTM3U", "#EXT-X-VERSION:3", `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(...segs, 1))}`, `#EXT-X-MEDIA-SEQUENCE:${first}`, "#EXT-X-PLAYLIST-TYPE:VOD"];
+  segs.forEach((d, k) => lines.push(`#EXTINF:${d.toFixed(6)},`, path.join(paths.hlsDir(assetId), `seg_${String(first + k).padStart(5, "0")}.ts`)));
+  lines.push("#EXT-X-ENDLIST", "");
+  return lines.join("\n");
+}
 
 const ANGLE_FALLBACK = ["cf", "high_home", "open_1b", "open_3b", "program", "other"];
 
@@ -71,6 +84,9 @@ export const renderJob: JobHandler = async (db, payload) => {
   const [render] = await db.select().from(s.renders).where(eq(s.renders.id, renderId));
   if (!render) return;
   await db.update(s.renders).set({ status: "running", error: null }).where(eq(s.renders.id, renderId));
+  // Playlists of HLS segments for clips cut from a 720p copy (kept apart from renderMp4's work dir,
+  // which it clears).
+  const tmp = path.join(paths.tmpDir(), `${renderId}_lists`);
   try {
     const items: { clip: typeof s.clips.$inferSelect; angle: string | null }[] = [];
     let title: TitleCard | undefined;
@@ -102,16 +118,24 @@ export const renderJob: JobHandler = async (db, payload) => {
       // recording may be split across files, so a clip can take a piece from each.
       const wanted = [angle ?? render.angle, ...ANGLE_FALLBACK];
       const windows = wanted.map((w) => clipFileWindows(clip, assets.filter((a) => a.angle === w))).find((x) => x.length) ?? [];
-      windows.forEach((w, i) =>
-        segments.push({
-          // A live-recorded program feed only exists as HLS; uploads keep their full-quality master.
-          input: w.asset.source === "live" ? path.join(paths.hlsDir(w.asset.id), "index.m3u8") : paths.master(w.asset.id, w.asset.originalFilename),
-          hasAudio: w.asset.hasAudio ?? w.asset.source === "live",
-          startSec: w.startMs / 1000,
-          durationSec: (w.endMs - w.startMs) / 1000,
-          label: i === 0 ? clip.title : undefined,
-        }),
-      );
+      for (const [i, w] of windows.entries()) {
+        const base = { hasAudio: w.asset.hasAudio ?? w.asset.source === "live", durationSec: (w.endMs - w.startMs) / 1000, label: i === 0 ? clip.title : undefined };
+        // Full-quality original when there is one.
+        const master = paths.master(w.asset.id, w.asset.originalFilename);
+        if (w.asset.source !== "live" && existsSync(master)) {
+          segments.push({ ...base, input: master, startSec: w.startMs / 1000 });
+          continue;
+        }
+        // A live program feed, or an upload whose original wasn't kept: cut from the 720p HLS copy.
+        // Take just the segments the clip needs and trim by frame position inside them, the same
+        // way playback finds a clip.
+        const r = w.asset.segmentDurations && segmentRange(w.asset.segmentDurations, w.startMs, w.endMs);
+        if (!r) continue;
+        const list = path.join(tmp, `${renderId}_${segments.length}.m3u8`);
+        await fs.mkdir(tmp, { recursive: true });
+        await fs.writeFile(list, hlsPlaylist(w.asset.id, w.asset.segmentDurations!, r.first, r.last));
+        segments.push({ ...base, input: list, startSec: (w.startMs - r.firstStartMs) / 1000, exactSeek: true });
+      }
     }
     if (!segments.length) throw new Error("None of the clips have video for that angle yet");
     const out = paths.render(renderId);
@@ -124,6 +148,8 @@ export const renderJob: JobHandler = async (db, payload) => {
       .set({ status: "failed", error: err instanceof Error ? err.message.slice(0, 2000) : String(err) })
       .where(eq(s.renders.id, renderId));
     throw err;
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true });
   }
 };
 
