@@ -7,6 +7,10 @@
 #        POSTGRES_PASSWORD=<another random string>
 #   2. docker compose --profile full up -d --build
 #   3. docker compose exec api pnpm league:setup "Your League" you@example.com "Your Name"
+#
+# On a server with a domain (deploy/install.sh does all of this): set DOMAIN=diamondinsights.com
+# (your domain) in .env and add `--profile https`. Caddy then serves the site over https on ports
+# 80/443 and gets its certificate from Let's Encrypt by itself.
 services:
   postgres:
     image: postgres:16
@@ -54,6 +58,20 @@ services:
     volumes:
       - media:/data
 
+  https:
+    profiles: ["https"]
+    image: caddy:2.8.4
+    restart: unless-stopped
+    depends_on: [api]
+    command: ["caddy", "reverse-proxy", "--from", "${DOMAIN:-localhost}", "--to", "api:4000"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy:/data
+
 volumes:
   pgdata:
   media:
+  caddy:

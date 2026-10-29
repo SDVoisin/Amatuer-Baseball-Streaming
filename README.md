@@ -186,6 +186,12 @@ CI runs both on every push (`.github/workflows/ci.yml`).
 
 ## Deploying
 
+**Quickest route:** on a fresh Ubuntu server, point your domain's DNS at it, copy this repo over,
+and run `sudo deploy/install.sh diamondinsights.com you@example.com "Your Name" "Your League"`.
+It installs Docker, writes `.env` with new secrets, starts everything behind https (Caddy, with
+a Let's Encrypt certificate) and prints the first admin's welcome link. Run it again to update.
+The steps below are the same thing by hand.
+
 One Docker image runs the API, which also serves the built web app. The same image runs a second
 time as the video worker. Database migrations run each time the API starts.
 
