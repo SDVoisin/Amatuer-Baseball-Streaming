@@ -268,3 +268,79 @@ describe("live production (Phase 2)", () => {
     expect((await app.inject({ method: "POST", url: `${gameUrl}/control/lock`, headers: admin, payload: { takeover: true } })).statusCode).toBe(200);
   });
 });
+
+describe("camcorder recordings split across files", () => {
+  it("places each file after the one before it, and keeps the chain when files move or go", async () => {
+    const op = await login("operator@example.com");
+    const admin = await login("admin@example.com");
+    const game = seeded.demoGameId;
+    const create = async (filename: string, follows?: string) =>
+      (
+        await app.inject({
+          method: "POST",
+          url: `/api/games/${game}/assets`,
+          headers: op,
+          payload: { filename, sizeBytes: 1000, angle: "open_3b", ...(follows ? { followsAssetId: follows } : { offsetMs: 5000 }) },
+        })
+      ).json().asset;
+    const a = await create("00033.MTS");
+    const b = await create("00034.MTS", a.id);
+    const c = await create("00035.MTS", b.id);
+    expect(b.offsetPending).toBe(true);
+    const row = async (id: string) =>
+      (await db.execute(sql`select offset_ms as "offsetMs", offset_pending as "pending", follows_asset_id as "follows" from video_assets where id = ${id}`)).rows[0] as {
+        offsetMs: number;
+        pending: boolean;
+        follows: string | null;
+      };
+    // Processing finishes out of order: the third file first, then the first, then the second.
+    const { placeFollowers } = await import("./video/placement.js");
+    const ready = async (id: string, segs: number[]) => {
+      await db.execute(sql`update video_assets set status = 'ready', duration_ms = ${Math.round(segs.reduce((t, d) => t + d, 0) * 1000)}, segment_durations = ${JSON.stringify(segs)}::jsonb where id = ${id}`);
+      await placeFollowers(db, id);
+    };
+    await ready(c.id, [2, 2]);
+    expect((await row(c.id)).pending).toBe(true);
+    await ready(a.id, [2, 2, 1.5]);
+    expect(await row(b.id)).toMatchObject({ offsetMs: 5000 + 5500, pending: false });
+    expect((await row(c.id)).pending).toBe(true); // still waiting on the second file's length
+    await ready(b.id, [2, 0.25]);
+    expect(await row(c.id)).toMatchObject({ offsetMs: 5000 + 5500 + 2250, pending: false });
+
+    // Nudging the first file moves the whole chain.
+    await app.inject({ method: "PATCH", url: `/api/assets/${a.id}`, headers: op, payload: { offsetMs: 6000 } });
+    expect((await row(c.id)).offsetMs).toBe(6000 + 5500 + 2250);
+
+    // A clip across the join of the first two files plays as one track.
+    const { sourcesForClip, angleTracks } = await import("./video/playback.js");
+    const assets = (await db.execute(sql`select * from video_assets where game_id = ${game} and angle = 'open_3b'`)).rows.map((r: Record<string, unknown>) => ({
+      ...r,
+      id: r.id,
+      angle: r.angle,
+      status: r.status,
+      offsetMs: r.offset_ms,
+      durationMs: r.duration_ms,
+      segmentDurations: r.segment_durations,
+      offsetPending: r.offset_pending,
+    })) as never[];
+    const src = sourcesForClip({ startMs: 6000 + 4000, endMs: 6000 + 7000 }, assets);
+    expect(src).toHaveLength(1);
+    expect(src[0]!.url).toContain("/multi/");
+    expect(src[0]!.durationSec).toBeCloseTo(3);
+    const pl = await app.inject({ method: "GET", url: src[0]!.url });
+    expect(pl.statusCode).toBe(200);
+    expect(pl.body).toContain("#EXT-X-DISCONTINUITY");
+    expect(pl.body.match(/#EXTINF/g)).toHaveLength(2);
+    // A tampered spec is refused.
+    expect((await app.inject({ method: "GET", url: src[0]!.url.replace(/\.(\d+)-(\d+)~/, ".0-$2~") })).statusCode).toBe(403);
+    const track = angleTracks(assets).find((t) => t.angle === "open_3b")!;
+    expect(track.files).toBe(3);
+    expect(track.pieces.map((p) => p.trackStartSec)).toEqual([0, 5.5, 7.75]);
+
+    // Deleting the middle file: the third now follows the first.
+    await app.inject({ method: "DELETE", url: `/api/assets/${b.id}`, headers: admin });
+    expect(await row(c.id)).toMatchObject({ follows: a.id, offsetMs: 6000 + 5500, pending: false });
+    await app.inject({ method: "DELETE", url: `/api/assets/${a.id}`, headers: admin });
+    await app.inject({ method: "DELETE", url: `/api/assets/${c.id}`, headers: admin });
+  });
+});

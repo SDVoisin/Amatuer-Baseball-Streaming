@@ -191,14 +191,14 @@ function BoxScoreTab({ game }: { game: GameDetail }) {
 
 function WatchTab({ game }: { game: GameDetail }) {
   const [mode, setMode] = useState<"atbats" | "full">("atbats");
-  const ready = game.assets.filter((a) => a.playback);
-  const [angle, setAngle] = useState(ready[0]?.angle ?? "cf");
+  const tracks = game.watch ?? [];
+  const [angle, setAngle] = useState(tracks[0]?.angle ?? "cf");
   const q = useQuery({
     queryKey: ["clips", "game-pa", game.game.id],
     queryFn: () => api<{ clips: Clip[] }>(`/api/clips?gameId=${game.game.id}&kind=plate_appearance&limit=500`),
   });
   const clips = [...(q.data?.clips ?? [])].sort((a, b) => a.startMs - b.startMs);
-  const full = ready.find((a) => a.angle === angle) ?? ready[0];
+  const full = tracks.find((t) => t.angle === angle) ?? tracks[0];
   return (
     <>
       <div className="chip-row" style={{ marginBottom: 16 }} role="group" aria-label="View">
@@ -217,11 +217,11 @@ function WatchTab({ game }: { game: GameDetail }) {
         )
       ) : (
         <VideoPlayer
-          src={full?.playback?.url ?? null}
+          src={full?.url ?? null}
           emptyText="No processed video for this game yet."
-          controls={ready.length > 1 && ready.map((a) => (
-            <button key={a.id} type="button" aria-pressed={a.angle === full?.angle} onClick={() => setAngle(a.angle)}>
-              {ANGLE_NAMES[a.angle] ?? a.angle}
+          controls={tracks.length > 1 && tracks.map((t) => (
+            <button key={t.angle} type="button" aria-pressed={t.angle === full?.angle} onClick={() => setAngle(t.angle)}>
+              {ANGLE_NAMES[t.angle] ?? t.angle}
             </button>
           ))}
         />

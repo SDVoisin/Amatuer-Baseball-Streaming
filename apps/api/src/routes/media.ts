@@ -4,16 +4,17 @@
  *   /media/<token>/<assetId>/hls/index.m3u8      full game, one camera
  *   /media/<token>/<assetId>/hls/seg_00012.ts
  *   /media/<token>/<assetId>/clip/12-17.m3u8     just the segments one clip needs
+ *   /media/<token>/multi/<a>.40-44~<b>.0-2.m3u8  a clip that runs from one file into the next
  *   /media/<token>/<assetId>/sprites/sprite_000.jpg
  *   /media/<token>/render/<renderId>.mp4         rendered clip or reel (Range requests supported)
  */
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { verifyMediaToken } from "../auth.js";
+import { signMediaToken, verifyMediaToken } from "../auth.js";
 import { schema as s } from "../db/client.js";
-import { clipPlaylist } from "../video/playback.js";
+import { clipPlaylist, multiFilePlaylist, parseMultiSpec } from "../video/playback.js";
 import { paths, safeJoin } from "../video/storage.js";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -86,6 +87,31 @@ export async function mediaRoutes(app: FastifyInstance) {
     if (!durations || first > last || last >= durations.length) return reply.status(404).send({ error: "Not found" });
     reply.header("Content-Type", TYPES[".m3u8"]).header("Cache-Control", "private, max-age=3600");
     return clipPlaylist(durations, first, last);
+  });
+
+  app.get<{ Params: { token: string; spec: string } }>("/media/:token/multi/:spec", async (req, reply) => {
+    const spec = req.params.spec.replace(/\.m3u8$/, "");
+    const parts = parseMultiSpec(spec);
+    if (!parts || !verifyMediaToken(req.params.token, `multi:${spec}`)) return reply.status(403).send({ error: "Link expired" });
+    const rows = await db
+      .select({ id: s.videoAssets.id, durations: s.videoAssets.segmentDurations })
+      .from(s.videoAssets)
+      .where(inArray(s.videoAssets.id, parts.map((p) => p.assetId)));
+    const byId = new Map(rows.map((r) => [r.id, r.durations]));
+    const pieces = [];
+    for (const p of parts) {
+      const durations = byId.get(p.assetId);
+      if (!durations || p.first > p.last || p.last >= durations.length) return reply.status(404).send({ error: "Not found" });
+      const token = signMediaToken(p.assetId);
+      pieces.push({
+        assetId: p.assetId,
+        first: p.first,
+        durations: durations.slice(p.first, p.last + 1),
+        segmentUrl: (n: number) => `/media/${token}/${p.assetId}/hls/seg_${String(n).padStart(5, "0")}.ts`,
+      });
+    }
+    reply.header("Content-Type", TYPES[".m3u8"]).header("Cache-Control", "private, max-age=3600");
+    return multiFilePlaylist(pieces);
   });
 
   app.get<{ Params: { token: string; file: string } }>("/media/:token/snap/:file", async (req, reply) => {

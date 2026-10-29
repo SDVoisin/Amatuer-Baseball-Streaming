@@ -11,7 +11,10 @@ import { useSession } from "../session";
 const CHUNK = 8 * 1024 * 1024;
 const pendingKey = (gameId: string) => `diamond.uploads.${gameId}`;
 
-type Pending = { assetId: string; name: string; size: number; angle: string };
+type Pending = { assetId: string; name: string; size: number; angle: string; follows?: string | null };
+
+/** Camcorder files sort in recording order by name (00033.MTS, 00034.MTS…). */
+const byName = (a: File, b: File) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
 function loadPending(gameId: string): Pending[] {
   try {
@@ -61,36 +64,57 @@ export function GameVideoTab({ game }: { game: GameDetail }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [angle, setAngle] = useState<string>("cf");
   const [offsetSec, setOffsetSec] = useState("0");
-  const [progress, setProgress] = useState<{ name: string; sent: number; size: number } | null>(null);
+  const [progress, setProgress] = useState<{ name: string; sent: number; size: number; index: number; count: number } | null>(null);
+  const [chosen, setChosen] = useState<File[]>([]);
+  const [continuous, setContinuous] = useState(true);
   const refresh = () => qc.invalidateQueries({ queryKey: ["game", game.game.id] });
 
-  const upload = async (file: File) => {
+  /** Upload one file (resuming if it was started before). Returns its asset id. */
+  const uploadOne = async (file: File, follows: string | null, index: number, count: number): Promise<string> => {
     const gameId = game.game.id;
     let pending = loadPending(gameId);
     let match = pending.find((p) => p.name === file.name && p.size === file.size && p.angle === angle);
     let from = 0;
+    if (match) {
+      const { asset } = await api<{ asset: Asset & { receivedBytes: number } }>(`/api/assets/${match.assetId}`).catch(() => ({ asset: null as never }));
+      if (asset && asset.status === "uploading") from = asset.receivedBytes;
+      else if (asset && asset.status !== "failed") return asset.id; // already uploaded
+      else match = undefined;
+    }
+    if (!match) {
+      const { asset } = await api<{ asset: Asset }>(`/api/games/${gameId}/assets`, {
+        body: {
+          filename: file.name,
+          sizeBytes: file.size,
+          angle,
+          ...(follows ? { followsAssetId: follows } : { offsetMs: Math.round(Number(offsetSec || 0) * 1000) }),
+        },
+      });
+      match = { assetId: asset.id, name: file.name, size: file.size, angle, follows };
+      pending = [...pending.filter((p) => p.assetId !== asset.id), match];
+      savePending(gameId, pending);
+      refresh();
+    }
+    setProgress({ name: file.name, sent: from, size: file.size, index, count });
+    await sendChunks(match.assetId, file, from, (sent) => setProgress({ name: file.name, sent, size: file.size, index, count }));
+    await api(`/api/assets/${match.assetId}/complete`, { method: "POST" });
+    savePending(gameId, loadPending(gameId).filter((p) => p.assetId !== match!.assetId));
+    return match.assetId;
+  };
+
+  const upload = async (files: File[]) => {
+    const ordered = [...files].sort(byName);
+    let prev: string | null = null;
     try {
-      if (match) {
-        const { asset } = await api<{ asset: Asset & { receivedBytes: number } }>(`/api/assets/${match.assetId}`).catch(() => ({ asset: null as never }));
-        if (asset && asset.status === "uploading") from = asset.receivedBytes;
-        else match = undefined;
-      }
-      if (!match) {
-        const { asset } = await api<{ asset: Asset }>(`/api/games/${gameId}/assets`, {
-          body: { filename: file.name, sizeBytes: file.size, angle, offsetMs: Math.round(Number(offsetSec || 0) * 1000) },
-        });
-        match = { assetId: asset.id, name: file.name, size: file.size, angle };
-        pending = [...pending.filter((p) => p.assetId !== asset.id), match];
-        savePending(gameId, pending);
+      for (const [i, f] of ordered.entries()) {
+        const id = await uploadOne(f, continuous && i > 0 ? prev : null, i, ordered.length);
+        prev = id;
         refresh();
       }
-      setProgress({ name: file.name, sent: from, size: file.size });
-      await sendChunks(match.assetId, file, from, (sent) => setProgress({ name: file.name, sent, size: file.size }));
-      await api(`/api/assets/${match.assetId}/complete`, { method: "POST" });
-      savePending(gameId, loadPending(gameId).filter((p) => p.assetId !== match!.assetId));
-      toast("Upload complete. Processing the video now.");
+      toast(ordered.length > 1 ? `All ${ordered.length} files uploaded. Processing the video now.` : "Upload complete. Processing the video now.");
+      setChosen([]);
     } catch (err) {
-      toast(`Upload stopped: ${(err as Error).message}. Choose the same file again to resume.`, true);
+      toast(`Upload stopped: ${(err as Error).message}. Choose the same files again to resume.`, true);
     } finally {
       setProgress(null);
       refresh();
@@ -134,9 +158,16 @@ export function GameVideoTab({ game }: { game: GameDetail }) {
               )}
               <div className="row" style={{ fontSize: 14 }}>
                 <span>
-                  Starts at game clock <b className="num">{clock(a.offsetMs, true)}</b>
+                  {a.offsetPending ? (
+                    <>Goes right after {game.assets.find((x) => x.id === a.followsAssetId)?.originalFilename ?? "the previous file"}, once that file is processed</>
+                  ) : (
+                    <>
+                      Starts at game clock <b className="num">{clock(a.offsetMs, true)}</b>
+                      {a.followsAssetId && <span className="muted"> (right after {game.assets.find((x) => x.id === a.followsAssetId)?.originalFilename ?? "the previous file"})</span>}
+                    </>
+                  )}
                 </span>
-                {[-1000, -100, 100, 1000].map((d) => (
+                {!a.offsetPending && [-1000, -100, 100, 1000].map((d) => (
                   <button key={d} type="button" className="btn small" onClick={() => setOffset.mutate({ id: a.id, offsetMs: a.offsetMs + d })}>
                     {d > 0 ? "+" : "−"}
                     {Math.abs(d) / 1000}s
@@ -158,7 +189,7 @@ export function GameVideoTab({ game }: { game: GameDetail }) {
           <label className="field">
             <span>Camera angle</span>
             <select value={angle} onChange={(e) => setAngle(e.target.value)}>
-              {CAMERA_ANGLES.map((a) => (
+              {CAMERA_ANGLES.filter((a) => a !== "program").map((a) => (
                 <option key={a} value={a}>
                   {ANGLE_NAMES[a]}
                 </option>
@@ -166,7 +197,7 @@ export function GameVideoTab({ game }: { game: GameDetail }) {
             </select>
           </label>
           <label className="field">
-            <span>Where this file starts on the game clock (seconds)</span>
+            <span>Where {chosen.length > 1 && continuous ? "the first file" : "this file"} starts on the game clock (seconds)</span>
             <input type="number" step="0.1" value={offsetSec} onChange={(e) => setOffsetSec(e.target.value)} />
           </label>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>
@@ -175,27 +206,55 @@ export function GameVideoTab({ game }: { game: GameDetail }) {
           <input
             ref={fileRef}
             type="file"
+            multiple
             accept="video/*,.mts,.m2ts,.ts,.mkv"
             className="visually-hidden"
             onChange={(e) => {
-              const f = e.target.files?.[0];
+              const files = [...(e.target.files ?? [])].sort(byName);
               e.target.value = "";
-              if (f) void upload(f);
+              if (files.length === 1) void upload(files);
+              else if (files.length > 1) setChosen(files);
             }}
           />
-          <button className="btn primary" type="button" disabled={Boolean(progress)} onClick={() => fileRef.current?.click()}>
-            Choose video file
-          </button>
+          {chosen.length > 1 && !progress ? (
+            <div className="stack" style={{ gap: 8 }}>
+              <strong style={{ fontSize: 14 }}>{chosen.length} files, in this order</strong>
+              <ol style={{ margin: 0, paddingLeft: 20, fontSize: 14 }}>
+                {chosen.map((f) => (
+                  <li key={f.name}>
+                    {f.name} <span className="muted">({(f.size / 1e9).toFixed(2)} GB)</span>
+                  </li>
+                ))}
+              </ol>
+              <label className="row" style={{ gap: 8, fontSize: 14 }}>
+                <input type="checkbox" checked={continuous} onChange={(e) => setContinuous(e.target.checked)} />
+                One continuous recording, split into files by the camera (each file starts where the last one ends)
+              </label>
+              <div className="row">
+                <button className="btn primary" type="button" onClick={() => void upload(chosen)}>
+                  Upload {chosen.length} files
+                </button>
+                <button className="btn" type="button" onClick={() => setChosen([])}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button className="btn primary" type="button" disabled={Boolean(progress)} onClick={() => fileRef.current?.click()}>
+              Choose video files
+            </button>
+          )}
           {progress && (
             <div className="stack" style={{ gap: 6 }}>
               <span style={{ fontSize: 14 }}>
-                Uploading {progress.name}: {Math.round((progress.sent / progress.size) * 100)}%
+                {progress.count > 1 ? `File ${progress.index + 1} of ${progress.count}: ` : "Uploading "}
+                {progress.name}: {Math.round((progress.sent / progress.size) * 100)}%
               </span>
               <div className="progress" role="progressbar" aria-valuenow={Math.round((progress.sent / progress.size) * 100)} aria-valuemin={0} aria-valuemax={100}>
                 <div style={{ width: `${(progress.sent / progress.size) * 100}%` }} />
               </div>
               <span className="muted" style={{ fontSize: 13 }}>
-                Keep this tab open. If the connection drops, choose the same file again and it picks up where it stopped.
+                Keep this tab open. If the connection drops, choose the same files again and it picks up where it stopped.
               </span>
             </div>
           )}

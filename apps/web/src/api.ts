@@ -99,6 +99,10 @@ export interface Asset {
   error: string | null;
   playback: Playback | null;
   source?: string;
+  /** Continues straight on from this file (camcorder split files). */
+  followsAssetId?: string | null;
+  /** Waiting for the file before it to be processed before it can be placed on the game clock. */
+  offsetPending?: boolean;
 }
 
 export interface RosterPlayer {
@@ -108,6 +112,25 @@ export interface RosterPlayer {
   bats: string | null;
   throws: string | null;
   position: string | null;
+}
+
+/** One camera's full-game playback; `pieces` place each file of it on the game clock. */
+export type WatchTrack = Playback & { angle: string; files: number; pieces: { trackStartSec: number; lengthSec: number; offsetMs: number }[] };
+
+/** Game clock (ms) at a point in a track. */
+export function trackToGameMs(track: WatchTrack, sec: number): number {
+  const p = [...track.pieces].reverse().find((x) => sec >= x.trackStartSec) ?? track.pieces[0]!;
+  return Math.round(p.offsetMs + (sec - p.trackStartSec) * 1000);
+}
+
+/** Point in a track (seconds) showing a game-clock moment, or the nearest file edge. */
+export function gameMsToTrack(track: WatchTrack, ms: number): number {
+  for (const p of track.pieces) {
+    const local = (ms - p.offsetMs) / 1000;
+    if (local < p.lengthSec) return p.trackStartSec + Math.max(0, local);
+  }
+  const last = track.pieces[track.pieces.length - 1]!;
+  return last.trackStartSec + last.lengthSec;
 }
 
 export interface GameDetail {
@@ -128,6 +151,8 @@ export interface GameDetail {
   homeTeam: Team;
   field: { name: string; address: string | null; notes: string | null } | null;
   assets: Asset[];
+  /** Full-game playback, one track per camera angle (files split by the camera play back to back). */
+  watch: WatchTrack[];
   rosters: { away: RosterPlayer[]; home: RosterPlayer[] };
 }
 

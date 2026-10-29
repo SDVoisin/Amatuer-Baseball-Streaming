@@ -8,6 +8,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   date,
   doublePrecision,
@@ -289,6 +290,13 @@ export const videoAssets = pgTable(
     spriteCount: integer("sprite_count"),
     /** Where the file's first frame sits on the game clock (ms). */
     offsetMs: integer("offset_ms").notNull().default(0),
+    /**
+     * This file continues straight on from another file from the same camera (a camcorder splits
+     * a long recording into several files). Its offset is set from that file's length.
+     */
+    followsAssetId: uuid("follows_asset_id").references((): AnyPgColumn => videoAssets.id, { onDelete: "set null" }),
+    /** True until the file it follows has been processed and this one can be placed on the game clock. */
+    offsetPending: boolean("offset_pending").notNull().default(false),
     /** upload | live (program feed pushed from the field) | field_iso (camera recording from the field) */
     source: text("source").notNull().default("upload"),
     cameraId: uuid("camera_id"),

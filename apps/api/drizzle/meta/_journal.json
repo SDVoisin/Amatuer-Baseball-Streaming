@@ -15,6 +15,13 @@
       "when": 1793147605665,
       "tag": "0001_live_production",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793247854569,
+      "tag": "0002_multi_file_recordings",
+      "breakpoints": true
     }
   ]
 }

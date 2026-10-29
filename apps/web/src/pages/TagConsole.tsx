@@ -19,7 +19,7 @@ import {
   type RunnerMove,
   defaultMoves,
 } from "@diamond/shared";
-import { type GameDetail, type LogRow, type LogView, api } from "../api";
+import { type GameDetail, type LogRow, type LogView, api, gameMsToTrack, trackToGameMs } from "../api";
 import { Dialog } from "../components/Dialog";
 import { RunnerEditor } from "../components/RunnerEditor";
 import { Scoreboard } from "../components/Scoreboard";
@@ -110,10 +110,9 @@ function eventDefaults(type: string, b: Bases): RunnerMove[] {
  */
 function useGameClock(game: GameDetail) {
   const live = game.game.live?.status === "live" && game.game.live.startedAt ? Date.parse(game.game.live.startedAt) : null;
+  // Tag against the center-field camera when there is one (all of its files, back to back).
   const asset =
-    game.assets.find((a) => a.playback && a.angle === "cf") ??
-    game.assets.find((a) => a.playback && !a.playback.live) ??
-    game.assets.find((a) => a.playback);
+    game.watch.find((t) => t.angle === "cf") ?? game.watch.find((t) => !t.live) ?? game.watch[0];
   const playerRef = useRef<PlayerHandle>(null);
   const key = `diamond.liveclock.${game.game.id}`;
   const [mode, setMode] = useState<"field" | "video" | "manual">(live ? "field" : asset ? "video" : "manual");
@@ -130,7 +129,7 @@ function useGameClock(game: GameDetail) {
   });
   const now = useCallback((): number | null => {
     if (mode === "field" && live) return Math.round(serverNow() - live);
-    if (mode === "video" && asset?.playback && playerRef.current) return Math.round(playerRef.current.currentTime() * 1000) + asset.offsetMs;
+    if (mode === "video" && asset && playerRef.current) return trackToGameMs(asset, playerRef.current.currentTime());
     if (mode === "manual" && liveStart) return Date.now() - liveStart;
     return null;
   }, [asset, liveStart, live, mode]);
@@ -144,7 +143,7 @@ function useGameClock(game: GameDetail) {
     }
   };
   const seekTo = (gameMs: number) => {
-    if (asset?.playback && playerRef.current) playerRef.current.seek(Math.max(0, (gameMs - asset.offsetMs) / 1000));
+    if (asset && playerRef.current) playerRef.current.seek(gameMsToTrack(asset, gameMs));
   };
   return { asset, playerRef, now, liveStart, startLive, seekTo, mode, setMode, live };
 }
@@ -327,7 +326,7 @@ export function TagConsole({ game }: { game: GameDetail }) {
             </div>
           </div>
         ) : gclock.asset && gclock.mode === "video" ? (
-          <VideoPlayer ref={gclock.playerRef} src={gclock.asset.playback!.url} />
+          <VideoPlayer ref={gclock.playerRef} src={gclock.asset.url} />
         ) : (
           <div className="player">
             <div className="placeholder">

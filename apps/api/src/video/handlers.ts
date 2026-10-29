@@ -3,11 +3,13 @@
  */
 import path from "node:path";
 import { asc, eq } from "drizzle-orm";
-import { type BattingLine, type PitchingLine, addBatting, addPitching, battingRates, emptyBattingLine, emptyPitchingLine, formatAvg, formatIp, toAssetTime } from "@diamond/shared";
+import { type BattingLine, type PitchingLine, addBatting, addPitching, battingRates, emptyBattingLine, emptyPitchingLine, formatAvg, formatIp } from "@diamond/shared";
 import type { Db } from "../db/client.js";
 import { schema as s } from "../db/client.js";
 import type { JobHandler } from "../jobs.js";
 import { type RenderSegment, type TitleCard, makeSprites, probe, renderMp4, transcodeToHls } from "./ffmpeg.js";
+import { clipFileWindows } from "./playback.js";
+import { placeFollowers } from "./placement.js";
 import { paths } from "./storage.js";
 
 export const transcodeAsset: JobHandler = async (db, payload) => {
@@ -28,6 +30,7 @@ export const transcodeAsset: JobHandler = async (db, payload) => {
       .update(s.videoAssets)
       .set({ status: "ready", segmentDurations, spriteCount })
       .where(eq(s.videoAssets.id, assetId));
+    await placeFollowers(db, assetId);
   } catch (err) {
     await db
       .update(s.videoAssets)
@@ -95,19 +98,20 @@ export const renderJob: JobHandler = async (db, payload) => {
         assets = (await db.select().from(s.videoAssets).where(eq(s.videoAssets.gameId, clip.gameId))).filter((a) => a.status === "ready");
         assetsByGame.set(clip.gameId, assets);
       }
+      // The wanted angle if it has video for this clip, else the next angle that does. A camera's
+      // recording may be split across files, so a clip can take a piece from each.
       const wanted = [angle ?? render.angle, ...ANGLE_FALLBACK];
-      const asset = wanted.map((w) => assets.find((a) => a.angle === w)).find(Boolean);
-      if (!asset?.durationMs) continue;
-      const w = toAssetTime(clip, { offsetMs: asset.offsetMs, durationMs: asset.durationMs });
-      if (!w) continue;
-      segments.push({
-        // A live-recorded program feed only exists as HLS; uploads keep their full-quality master.
-        input: asset.source === "live" ? path.join(paths.hlsDir(asset.id), "index.m3u8") : paths.master(asset.id, asset.originalFilename),
-        hasAudio: asset.hasAudio ?? asset.source === "live",
-        startSec: w.startMs / 1000,
-        durationSec: (w.endMs - w.startMs) / 1000,
-        label: clip.title,
-      });
+      const windows = wanted.map((w) => clipFileWindows(clip, assets.filter((a) => a.angle === w))).find((x) => x.length) ?? [];
+      windows.forEach((w, i) =>
+        segments.push({
+          // A live-recorded program feed only exists as HLS; uploads keep their full-quality master.
+          input: w.asset.source === "live" ? path.join(paths.hlsDir(w.asset.id), "index.m3u8") : paths.master(w.asset.id, w.asset.originalFilename),
+          hasAudio: w.asset.hasAudio ?? w.asset.source === "live",
+          startSec: w.startMs / 1000,
+          durationSec: (w.endMs - w.startMs) / 1000,
+          label: i === 0 ? clip.title : undefined,
+        }),
+      );
     }
     if (!segments.length) throw new Error("None of the clips have video for that angle yet");
     const out = paths.render(renderId);

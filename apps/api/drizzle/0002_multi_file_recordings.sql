@@ -1,0 +1,3 @@
+ALTER TABLE "video_assets" ADD COLUMN "follows_asset_id" uuid;--> statement-breakpoint
+ALTER TABLE "video_assets" ADD COLUMN "offset_pending" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "video_assets" ADD CONSTRAINT "video_assets_follows_asset_id_video_assets_id_fk" FOREIGN KEY ("follows_asset_id") REFERENCES "public"."video_assets"("id") ON DELETE set null ON UPDATE no action;
