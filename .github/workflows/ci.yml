@@ -71,3 +71,43 @@ jobs:
           grep -q "/welcome/" setup.txt
           docker exec app sh -c 'ffmpeg -version | head -1'
           test "$(docker inspect --format '{{.State.Health.Status}}' app)" != "unhealthy"
+
+  install:
+    # Runs deploy/install.sh on a fresh Ubuntu machine exactly as on a server (with "localhost"
+    # for the domain, so Caddy uses its own certificate), then signs in through https, checks the
+    # video folder and backups, and runs it again the way an update does.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: First install
+        run: |
+          sudo deploy/install.sh localhost admin@example.com "CI Admin" "CI League" /srv/ci-media | tee install.txt
+          grep -o 'https://localhost/welcome/[A-Za-z0-9_-]*' install.txt | head -1 > welcome.txt
+          test -s welcome.txt
+      - name: Sign in over https with the welcome link
+        run: |
+          token=$(basename "$(cat welcome.txt)")
+          curl -fsSk https://localhost/api/health | grep -q '"ok":true'
+          curl -fsSkI https://localhost/ | grep -qi "strict-transport-security"
+          curl -fsSk -c jar -H 'content-type: application/json' -H 'origin: https://localhost' \
+            -d '{"password":"ci-password-123"}' "https://localhost/api/auth/links/$token" > /dev/null
+          curl -fsSk -c jar -H 'content-type: application/json' -H 'origin: https://localhost' \
+            -d '{"email":"admin@example.com","password":"ci-password-123"}' https://localhost/api/auth/login | grep -q '"CI Admin"'
+          curl -fsSk -b jar https://localhost/api/auth/me | grep -q '"admin"'
+      - name: Video folder, backups, swap and logs
+        run: |
+          sudo grep -q '^MEDIA_DIR=/srv/ci-media$' .env
+          docker compose exec -T api sh -c 'touch /data/write-test && rm /data/write-test'
+          docker compose exec -T worker sh -c 'touch /data/write-test && rm /data/write-test'
+          test -f /etc/cron.d/diamond-insights-backup
+          sudo deploy/backup.sh
+          sudo sh -c 'ls /srv/diamond-backups/diamond-*.sql.gz' && sudo sh -c 'gunzip -c /srv/diamond-backups/diamond-*.sql.gz | grep -q "CREATE TABLE public.users"'
+          test "$(docker inspect --format '{{.HostConfig.LogConfig.Config.max-size}}' "$(docker compose ps -q api)")" = "10m"
+      - name: Run again, as an update
+        run: |
+          sudo deploy/install.sh localhost admin@example.com "CI Admin" "CI League" | tee update.txt
+          grep -q "updated and running" update.txt
+          curl -fsSk -b jar https://localhost/api/auth/me | grep -q '"admin"'
+      - name: Logs on failure
+        if: failure()
+        run: docker compose --profile full --profile https logs --tail 80

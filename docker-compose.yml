@@ -11,8 +11,16 @@
 # On a server with a domain (deploy/install.sh does all of this): set DOMAIN=diamondinsightsnetwork.com
 # (your domain) in .env and add `--profile https`. Caddy then serves the site over https on ports
 # 80/443 and gets its certificate from Let's Encrypt by itself.
+# Keep each container's logs to 30 MB so a season of running never fills the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
+    logging: *logging
     image: postgres:16
     restart: unless-stopped
     environment:
@@ -26,6 +34,7 @@ services:
       - pgdata:/var/lib/postgresql/data
 
   api:
+    logging: *logging
     profiles: ["full"]
     build: .
     restart: unless-stopped
@@ -48,6 +57,7 @@ services:
       - ${MEDIA_DIR:-media}:/data
 
   worker:
+    logging: *logging
     profiles: ["full"]
     build: .
     restart: unless-stopped
@@ -60,6 +70,7 @@ services:
       - ${MEDIA_DIR:-media}:/data
 
   https:
+    logging: *logging
     profiles: ["https"]
     image: caddy:2.8.4
     restart: unless-stopped
