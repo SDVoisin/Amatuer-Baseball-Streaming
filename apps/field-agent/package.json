@@ -1,6 +1,6 @@
 {
   "name": "@diamond/field-agent",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Runs at the ballpark: records every camera, streams the program feed, uploads recordings, serves instant replay on the local network.",

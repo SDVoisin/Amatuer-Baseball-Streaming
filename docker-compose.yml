@@ -1,39 +1,56 @@
 # Development: `docker compose up -d postgres` and run the apps with `pnpm dev`.
-# Everything in containers: `docker compose --profile full up --build`.
+#
+# Everything in containers (see "Deploying" in the README):
+#   1. Create a .env file next to this one with at least
+#        SESSION_SECRET=<output of: openssl rand -base64 48>
+#        WEB_ORIGIN=https://diamond.yourleague.org     (http://localhost:4000 to try it locally)
+#        POSTGRES_PASSWORD=<another random string>
+#   2. docker compose --profile full up -d --build
+#   3. docker compose exec api pnpm league:setup "Your League" you@example.com "Your Name"
 services:
   postgres:
     image: postgres:16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: diamond
-      POSTGRES_PASSWORD: diamond
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-diamond}
       POSTGRES_DB: diamond
     ports:
-      - "5432:5432"
+      # Only reachable from this machine. Remove the 127.0.0.1 to expose it (not recommended).
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
 
   api:
     profiles: ["full"]
     build: .
+    restart: unless-stopped
     depends_on: [postgres]
-    environment:
-      DATABASE_URL: postgres://diamond:diamond@postgres:5432/diamond
-      SESSION_SECRET: ${SESSION_SECRET:-change-me-to-a-long-random-string}
+    environment: &app-env
+      DATABASE_URL: postgres://diamond:${POSTGRES_PASSWORD:-diamond}@postgres:5432/diamond
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env (openssl rand -base64 48)}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:4000}
+      # "true" when a reverse proxy (nginx, Caddy, a load balancer) sits in front, so sign-in
+      # throttling sees each visitor's real address.
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      # "false" deletes each upload's original after its 720p playback copy is made. Saves about
+      # 5 GB per hour of video; downloads and reels are then rendered from the 720p copy.
+      KEEP_ORIGINALS: ${KEEP_ORIGINALS:-true}
       RUN_WORKER: "false"
     ports:
-      - "4000:4000"
+      - "${API_BIND:-127.0.0.1}:4000:4000"
     volumes:
       - media:/data
 
   worker:
     profiles: ["full"]
     build: .
+    restart: unless-stopped
     depends_on: [postgres, api]
     command: ["pnpm", "--filter", "@diamond/api", "worker"]
-    environment:
-      DATABASE_URL: postgres://diamond:diamond@postgres:5432/diamond
-      SESSION_SECRET: ${SESSION_SECRET:-change-me-to-a-long-random-string}
+    healthcheck:
+      disable: true
+    environment: *app-env
     volumes:
       - media:/data
 

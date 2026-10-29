@@ -71,11 +71,18 @@ Clips and stats are both derived from that one log, so they can never disagree.
   - Recording settings per game estimate the upload speed needed and compare it with the last test.
 - **Guardian consent.** A parent or guardian (or an admin) records filming consent on the player's profile. Outside sharing needs both consent and approval of outside sharing.
 
+## Running a league
+
+- **First admin.** A new install has no accounts. `pnpm league:setup "League name" you@example.com "Your Name"` creates the league and its first admin and prints a one-time welcome link. Open it to choose a password.
+- **League setup** (**League** in the menu). Seasons, teams and rosters. Paste a roster straight from a spreadsheet or a team website, one player per line (number, name, position, bats/throws, class, in any order). Pasting again updates numbers and positions without duplicating anyone. **Fields** holds the ballparks. The **Games** page shows a checklist until the season, teams, rosters and a field are in place.
+- **People** (admins). Invite operators, coaches, players, parents and recruiters, link them to their teams and players, disable accounts and issue password-reset links. Diamond doesn't send email yet, so invite and reset links are shown to copy and send yourself. Invite links last 14 days and reset links 3 days, and each works once. Repeated wrong passwords are throttled.
+- **Camcorder footage.** On a game's **Video files** tab, upload the recording. Camcorders split long recordings into several files (00034.MTS, 00035.MTS, …): select them all and leave **One continuous recording** ticked. They're placed end to end on the game clock and play, tag and export as one video. Enter where the recording starts on the game clock, then nudge it by 0.1 s or 1 s on the same tab until tagged pitches line up.
+
 See the [system design document](https://claude.ai/artifact/JM4R6DvNvuFogjJFb7rq1d) for the full plan.
 
 ## Quick start
 
-Requirements: Node 20+, pnpm 10, PostgreSQL 16 (or Docker), FFmpeg.
+Requirements: Node 20+, pnpm 10, PostgreSQL 16 (or Docker), FFmpeg. This is for development; to run Diamond for a league, see [Deploying](#deploying).
 
 ```bash
 pnpm install
@@ -179,15 +186,90 @@ CI runs both on every push (`.github/workflows/ci.yml`).
 
 ## Deploying
 
-The Docker image runs the API, which also serves the built web app. Run the same image a second
-time as the video worker:
+One Docker image runs the API, which also serves the built web app. The same image runs a second
+time as the video worker. Database migrations run each time the API starts.
+
+1. On a server with Docker (2+ CPU cores; transcoding is the heavy part), check out this repo and create `.env`:
+
+   ```bash
+   SESSION_SECRET=...                           # openssl rand -base64 48
+   POSTGRES_PASSWORD=...                        # another random string
+   WEB_ORIGIN=https://diamond.yourleague.org    # the address people will use
+   TRUST_PROXY=true                             # when behind a reverse proxy (below)
+   ```
+
+2. Start it, then create the league and its first admin:
+
+   ```bash
+   docker compose --profile full up -d --build
+   docker compose exec api pnpm league:setup "Your League" you@example.com "Your Name"
+   ```
+
+   Open the welcome link it prints. To try Diamond on your own computer, leave out `WEB_ORIGIN`
+   and `TRUST_PROXY` and open http://localhost:4000.
+
+3. Put an https reverse proxy in front of port 4000 (it listens on 127.0.0.1 only). Sign-in
+   cookies are only sent over https in production, and the API refuses to start with an http
+   `WEB_ORIGIN` other than localhost. Caddy does certificates for you:
+
+   ```
+   diamond.yourleague.org {
+     reverse_proxy 127.0.0.1:4000
+   }
+   ```
+
+   With nginx, allow upload chunks and long-polls through:
+
+   ```nginx
+   client_max_body_size 64m;
+   proxy_read_timeout 120s;
+   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+   proxy_set_header X-Forwarded-Proto $scheme;
+   ```
+
+**Settings**
+
+| Setting | Default | |
+| --- | --- | --- |
+| `DATABASE_URL` | local Postgres | Set for you by `docker-compose.yml` |
+| `SESSION_SECRET` | (required in production) | 32+ random characters. Changing it signs everyone out |
+| `WEB_ORIGIN` | `http://localhost:5173` | The public https address. Used in invite links and for CORS |
+| `TRUST_PROXY` | `false` | `true` (or the proxy's address) behind a reverse proxy, so throttling sees real visitor addresses |
+| `STORAGE_DIR` | `/data` in the image | Video, thumbnails and exports |
+| `RUN_WORKER` | on | `false` on the API when a separate worker runs (as in `docker-compose.yml`) |
+| `KEEP_ORIGINALS` | `true` | `false` deletes each upload's original once its 720p copy is made |
+| `API_BIND` | `127.0.0.1` | Compose only: the address port 4000 is published on |
+
+**Storage.** Plan for about 1.3 GB per hour of video for the 720p playback copy, plus about
+5 GB per hour for camcorder originals if you keep them (AVCHD at 1080p, measured on a real
+game). A doubleheader from one camera is roughly 6 GB, or 25 GB with originals. Originals are
+only used for full-quality downloads and reels; with `KEEP_ORIGINALS=false` those come from the
+720p copy instead.
+
+**Backups.** Back up the database and the media volume:
 
 ```bash
-docker compose --profile full up --build     # Postgres + API/web on :4000 + worker
+docker compose exec -T postgres pg_dump -U diamond diamond | gzip > diamond-$(date +%F).sql.gz
+docker run --rm -v amatuer-baseball-streaming_media:/data -v "$PWD":/backup busybox tar czf /backup/media-$(date +%F).tgz /data
 ```
 
-In production set a long random `SESSION_SECRET`, `WEB_ORIGIN` to your public URL, and mount
-persistent storage at `/data` (or move storage to a bucket).
+The media volume is named after the checkout folder (`docker volume ls`). The database is small and worth backing up nightly. Media can be rebuilt only from the
+originals, so if you drop them, keep a copy of the camcorder cards.
+
+**Upgrading.** `git pull && docker compose --profile full up -d --build`. Migrations run on start.
+
+**Health.** `GET /api/health` checks the database; the image's health check uses it.
+
+CI (`.github/workflows/ci.yml`) runs the tests on every push, then builds the image and starts it
+against Postgres: it checks that unsafe settings are refused, the health check, security headers,
+the web app, `league:setup` and FFmpeg.
+
+## Known limitations (v0.1)
+
+- **No email yet.** Invite and password-reset links are copied and sent by an admin.
+- **Camcorder file joins.** Where a camcorder splits a recording, about 0.4 s of video at the join is lost (the audio is continuous). Tagging and clips aren't affected.
+- **One playback quality.** Video plays at 720p; there's no lower rendition for slow connections yet.
+- **Single server.** Storage is local disk. It's laid out to move to S3/R2 later, but that isn't built.
 
 ## Keyboard shortcuts
 
@@ -200,4 +282,6 @@ persistent storage at `/data` (or move storage to a bucket).
 - Radar/tracking-data imports (TrackMan, Rapsodo, Yakkertech CSV)
 - Computer-vision pitch detection and automated camera framing
 - A native tablet app (the tagging console runs in the tablet's browser today)
-- Password reset by email
+- Sending invites and password resets by email
+- Adaptive-bitrate playback (several renditions)
+- Object storage (S3/R2) and a CDN
