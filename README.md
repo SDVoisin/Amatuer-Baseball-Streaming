@@ -1,4 +1,4 @@
-# Diamond — league video and player development
+# Diamond Insights — league video and player development
 
 Game video, pitch-by-pitch logging, auto-clipped at-bats and pitcher outings, player profiles
 with stats, and recruiting reels for an amateur baseball league. Modeled on how Synergy and
@@ -43,7 +43,7 @@ Clips and stats are both derived from that one log, so they can never disagree.
 - **Field server.** A small program on the press-box PC at each field (`apps/field-agent`).
   - Records every camera to local disk with one encode per camera.
   - Mixes the program feed: the camera the operator picked, the score bug and the audio level.
-  - Pushes the program feed to Diamond as it records, so the game can be watched, tagged and clipped live.
+  - Pushes the program feed to Diamond Insights as it records, so the game can be watched, tagged and clipped live.
   - Streams to YouTube, Facebook, Twitch or any RTMP/SRT address. Each destination has its own relay, so one that drops reconnects on its own and never touches the recording.
   - After the game, uploads every camera's full recording, resumably, already lined up on the game clock.
   - Starts and stops games on schedule, and keeps recording if the internet drops.
@@ -75,14 +75,14 @@ Clips and stats are both derived from that one log, so they can never disagree.
 
 - **First admin.** A new install has no accounts. `pnpm league:setup "League name" you@example.com "Your Name"` creates the league and its first admin and prints a one-time welcome link. Open it to choose a password.
 - **League setup** (**League** in the menu). Seasons, teams and rosters. Paste a roster straight from a spreadsheet or a team website, one player per line (number, name, position, bats/throws, class, in any order). Pasting again updates numbers and positions without duplicating anyone. **Fields** holds the ballparks. The **Games** page shows a checklist until the season, teams, rosters and a field are in place.
-- **People** (admins). Invite operators, coaches, players, parents and recruiters, link them to their teams and players, disable accounts and issue password-reset links. Diamond doesn't send email yet, so invite and reset links are shown to copy and send yourself. Invite links last 14 days and reset links 3 days, and each works once. Repeated wrong passwords are throttled.
+- **People** (admins). Invite operators, coaches, players, parents and recruiters, link them to their teams and players, disable accounts and issue password-reset links. Diamond Insights doesn't send email yet, so invite and reset links are shown to copy and send yourself. Invite links last 14 days and reset links 3 days, and each works once. Repeated wrong passwords are throttled.
 - **Camcorder footage.** On a game's **Video files** tab, upload the recording. Camcorders split long recordings into several files (00034.MTS, 00035.MTS, …): select them all and leave **One continuous recording** ticked. They're placed end to end on the game clock and play, tag and export as one video. Enter where the recording starts on the game clock, then nudge it by 0.1 s or 1 s on the same tab until tagged pitches line up.
 
 See the [system design document](https://claude.ai/artifact/JM4R6DvNvuFogjJFb7rq1d) for the full plan.
 
 ## Quick start
 
-Requirements: Node 20+, pnpm 10, PostgreSQL 16 (or Docker), FFmpeg. This is for development; to run Diamond for a league, see [Deploying](#deploying).
+Requirements: Node 20+, pnpm 10, PostgreSQL 16 (or Docker), FFmpeg. This is for development; to run Diamond Insights for a league, see [Deploying](#deploying).
 
 ```bash
 pnpm install
@@ -111,11 +111,11 @@ starts and stops where it should.
 On the press-box PC (Windows, macOS or Linux) install Node 20+, pnpm and FFmpeg. For seamless
 camera switching, use an FFmpeg build with ZeroMQ (`--enable-libzmq`, as in most full builds).
 
-1. In Diamond, as an admin, open **Fields**, pick the field, and choose **Set up field server**. Copy the token; it's shown once.
+1. In Diamond Insights, as an admin, open **Fields**, pick the field, and choose **Set up field server**. Copy the token; it's shown once.
 2. On the PC, check out this repo, run `pnpm install`, then:
 
    ```bash
-   DIAMOND_URL=https://diamond.yourleague.org FIELD_TOKEN=fs_... pnpm --filter @diamond/field-agent start
+   DIAMOND_URL=https://diamondinsightsnetwork.com FIELD_TOKEN=fs_... pnpm --filter @diamond/field-agent start
    ```
 
 3. Add the cameras under **Fields**. One camera is enough (a camcorder behind center field into a capture card works); add more angles when you have them. Snapshots appear within a few seconds of the PC connecting.
@@ -123,7 +123,7 @@ camera switching, use an FFmpeg build with ZeroMQ (`--enable-libzmq`, as in most
 
 | Setting | Default | |
 | --- | --- | --- |
-| `DIAMOND_URL` | `http://localhost:4000` | Your Diamond address |
+| `DIAMOND_URL` | `http://localhost:4000` | Your Diamond Insights address |
 | `FIELD_TOKEN` | (required) | From **Set up field server** |
 | `DATA_DIR` | `./field-data` | Where recordings are kept. Plan about 4 GB per camera per game at 8 Mbps |
 | `REPLAY_PORT` | `8090` | Instant-replay page on the field network |
@@ -142,9 +142,9 @@ Camera addresses:
 | `file:/path/to/clip.mp4` | A looping file, for rehearsals |
 | `test:High home` | A test pattern with a moving clock and tone |
 
-**Upload speed.** Needed upload = program bitrate × number of stream destinations (Diamond
+**Upload speed.** Needed upload = program bitrate × number of stream destinations (Diamond Insights
 counts as one), plus 3 Mbps for snapshots and overhead, plus 20% headroom. A 4.5 Mbps program
-sent to Diamond and YouTube needs about 14.4 Mbps. Camera recordings upload after the game, so
+sent to Diamond Insights and YouTube needs about 14.4 Mbps. Camera recordings upload after the game, so
 they don't count. Use **Test upload speed** on the Fields page before game day.
 
 ## How it fits together
@@ -187,7 +187,7 @@ CI runs both on every push (`.github/workflows/ci.yml`).
 ## Deploying
 
 **Quickest route:** on a fresh Ubuntu server, point your domain's DNS at it, copy this repo over,
-and run `sudo deploy/install.sh diamondinsights.com you@example.com "Your Name" "Your League"`.
+and run `sudo deploy/install.sh diamondinsightsnetwork.com you@example.com "Your Name" "Your League"`.
 It installs Docker, writes `.env` with new secrets, starts everything behind https (Caddy, with
 a Let's Encrypt certificate) and prints the first admin's welcome link. Run it again to update.
 The steps below are the same thing by hand.
@@ -200,7 +200,7 @@ time as the video worker. Database migrations run each time the API starts.
    ```bash
    SESSION_SECRET=...                           # openssl rand -base64 48
    POSTGRES_PASSWORD=...                        # another random string
-   WEB_ORIGIN=https://diamond.yourleague.org    # the address people will use
+   WEB_ORIGIN=https://diamondinsightsnetwork.com    # the address people will use
    TRUST_PROXY=true                             # when behind a reverse proxy (below)
    ```
 
@@ -211,7 +211,7 @@ time as the video worker. Database migrations run each time the API starts.
    docker compose exec api pnpm league:setup "Your League" you@example.com "Your Name"
    ```
 
-   Open the welcome link it prints. To try Diamond on your own computer, leave out `WEB_ORIGIN`
+   Open the welcome link it prints. To try Diamond Insights on your own computer, leave out `WEB_ORIGIN`
    and `TRUST_PROXY` and open http://localhost:4000.
 
 3. Put an https reverse proxy in front of port 4000 (it listens on 127.0.0.1 only). Sign-in
@@ -219,7 +219,7 @@ time as the video worker. Database migrations run each time the API starts.
    `WEB_ORIGIN` other than localhost. Caddy does certificates for you:
 
    ```
-   diamond.yourleague.org {
+   diamondinsightsnetwork.com {
      reverse_proxy 127.0.0.1:4000
    }
    ```

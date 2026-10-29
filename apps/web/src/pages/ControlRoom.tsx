@@ -155,7 +155,7 @@ export function ControlRoomTab({ game }: { game: GameDetail }) {
         </span>
       </div>
       {live.error && <div className="notice bad">{live.error}</div>}
-      {!cr.server.online && <div className="notice bad">The field server isn't checking in. Make sure the press-box computer is on, connected, and running Diamond.</div>}
+      {!cr.server.online && <div className="notice bad">The field server isn't checking in. Make sure the press-box computer is on, connected, and running Diamond Insights.</div>}
 
       <div className="cr-main">
         <div>
@@ -240,7 +240,7 @@ export function ControlRoomTab({ game }: { game: GameDetail }) {
             {cr.recording.sendToPlatform && (
               <div className="row">
                 <span className={`status ${live.status === "live" ? (cr.program ? "ready" : "working") : ""}`} />
-                Diamond (live viewing, tagging and clips)
+                Diamond Insights (live viewing, tagging and clips)
               </div>
             )}
             {cr.recording.destinations.map((d) => {
@@ -436,7 +436,7 @@ function RecordingSettings({ gameId, cr }: { gameId: string; cr: ControlRoom }) 
           <h3>Stream destinations</h3>
           <label className="row" style={{ gap: 8 }}>
             <input type="checkbox" checked={form.sendToPlatform} onChange={(e) => set({ sendToPlatform: e.target.checked })} />
-            Stream to Diamond (live viewing and live clips)
+            Stream to Diamond Insights (live viewing and live clips)
           </label>
           {form.destinations.map((d, i) => (
             <div key={d.id} className="stack" style={{ gap: 6, borderTop: "1px solid var(--rule)", paddingTop: 10 }}>

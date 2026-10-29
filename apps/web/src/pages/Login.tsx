@@ -32,10 +32,12 @@ export function LoginPage() {
       <div className="art">
         <div className="brand" style={{ fontSize: 26 }}>
           <BrandMark />
-          Diamond
+          Diamond Insights
         </div>
         <div>
-          <h1>Every at-bat, on tape.</h1>
+          <h1>
+            Every <span style={{ whiteSpace: "nowrap" }}>at-bat</span>, on tape.
+          </h1>
           <p>Game video, pitch-by-pitch logs and player profiles for the league. Sign in with the account your league admin set up.</p>
         </div>
         <span />

@@ -3,12 +3,12 @@
 # Everything in containers (see "Deploying" in the README):
 #   1. Create a .env file next to this one with at least
 #        SESSION_SECRET=<output of: openssl rand -base64 48>
-#        WEB_ORIGIN=https://diamond.yourleague.org     (http://localhost:4000 to try it locally)
+#        WEB_ORIGIN=https://diamondinsightsnetwork.com     (http://localhost:4000 to try it locally)
 #        POSTGRES_PASSWORD=<another random string>
 #   2. docker compose --profile full up -d --build
 #   3. docker compose exec api pnpm league:setup "Your League" you@example.com "Your Name"
 #
-# On a server with a domain (deploy/install.sh does all of this): set DOMAIN=diamondinsights.com
+# On a server with a domain (deploy/install.sh does all of this): set DOMAIN=diamondinsightsnetwork.com
 # (your domain) in .env and add `--profile https`. Caddy then serves the site over https on ports
 # 80/443 and gets its certificate from Let's Encrypt by itself.
 services:

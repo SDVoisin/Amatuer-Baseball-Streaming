@@ -37,7 +37,7 @@ export function SharePage() {
       <header className="topbar">
         <span className="brand">
           <BrandMark />
-          Diamond
+          Diamond Insights
         </span>
       </header>
       <main className="page" style={{ maxWidth: 1400 }}>

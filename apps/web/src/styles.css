@@ -997,6 +997,7 @@ dialog .dlg-foot {
   }
   .login .art h1 {
     font-size: 40px;
+    max-width: 12ch;
   }
 }
 

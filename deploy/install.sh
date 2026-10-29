@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Install Diamond on a fresh Ubuntu/Debian server, served over https at your domain.
+# Install Diamond Insights on a fresh Ubuntu/Debian server, served over https at your domain.
 #
-#   1. Point your domain's DNS at this server: an A record for diamondinsights.com (or a
-#      subdomain) with this server's IP address. Wait until `ping diamondinsights.com` shows it.
+#   1. Point your domain's DNS at this server: an A record for diamondinsightsnetwork.com (or a
+#      subdomain) with this server's IP address. Wait until `ping diamondinsightsnetwork.com` shows it.
 #   2. Copy this repo to the server (git clone, or scp the folder), cd into it, and run:
-#        sudo deploy/install.sh diamondinsights.com you@example.com "Your Name" "Your League"
+#        sudo deploy/install.sh diamondinsightsnetwork.com you@example.com "Your Name" "Your League"
 #
 # Safe to run again: it keeps the existing .env (and so everyone's sign-ins) and just updates.
 set -euo pipefail
@@ -40,7 +40,7 @@ if [ -n "$ip" ] && [ "$resolved" != "$ip" ]; then
 fi
 
 docker compose --profile full --profile https up -d --build
-echo "Waiting for Diamond to start…"
+echo "Waiting for Diamond Insights to start…"
 for _ in $(seq 1 60); do
   docker compose exec -T api node -e "fetch('http://localhost:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" 2>/dev/null && break
   sleep 3
@@ -49,5 +49,5 @@ done
 if docker compose exec -T postgres psql -U diamond -d diamond -Atc "select count(*) from users" 2>/dev/null | grep -qx 0; then
   docker compose exec -T api pnpm --silent league:setup "$LEAGUE" "$EMAIL" "$NAME"
 else
-  echo "Diamond is updated and running at https://$DOMAIN"
+  echo "Diamond Insights is updated and running at https://$DOMAIN"
 fi

@@ -1,5 +1,5 @@
 /**
- * Diamond field server. Runs on the PC at a ballpark.
+ * Diamond Insights field server. Runs on the PC at a ballpark.
  *
  *   DIAMOND_URL=https://league.example.com FIELD_TOKEN=fs_… pnpm --filter @diamond/field-agent start
  *
@@ -25,7 +25,7 @@ const replayPort = Number(process.env.REPLAY_PORT ?? 8090);
 const log = (msg: string) => console.log(`${new Date().toISOString()}  ${msg}`);
 
 if (!token) {
-  console.error("Set FIELD_TOKEN to the token shown when this field server was added in Diamond (Fields page).");
+  console.error("Set FIELD_TOKEN to the token shown when this field server was added in Diamond Insights (Fields page).");
   process.exit(1);
 }
 

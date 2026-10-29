@@ -140,7 +140,9 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
       setHeaders: (res, file) => res.header("Cache-Control", /[\\/]assets[\\/]/.test(file) ? "public, max-age=31536000, immutable" : "no-cache"),
     });
     app.setNotFoundHandler((req, reply) => {
-      if (req.method === "GET" && !req.url.startsWith("/api/") && !req.url.startsWith("/media/")) {
+      // A missing /assets/ file is a 404, never the page (a stale tab asking for an old build's file
+      // must not get HTML back as JavaScript).
+      if (req.method === "GET" && !/^\/(api|media|assets)\//.test(req.url)) {
         return reply.header("Cache-Control", "no-cache").sendFile("index.html");
       }
       return reply.status(404).send({ error: "Not found" });

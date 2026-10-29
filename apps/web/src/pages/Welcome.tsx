@@ -44,7 +44,7 @@ export function WelcomePage() {
       <div className="art">
         <div className="brand" style={{ fontSize: 26 }}>
           <BrandMark />
-          Diamond
+          Diamond Insights
         </div>
         <div>
           <h1>{invite ? "Welcome to the league's video." : "Choose a new password."}</h1>

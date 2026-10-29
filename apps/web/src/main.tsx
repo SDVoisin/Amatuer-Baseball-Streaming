@@ -37,9 +37,9 @@ function Shell() {
   return (
     <>
       <header className="topbar">
-        <Link to="/" className="brand" aria-label="Diamond home">
+        <Link to="/" className="brand" aria-label="Diamond Insights home">
           <BrandMark />
-          Diamond
+          Diamond Insights
         </Link>
         <nav aria-label="Main">
           <NavLink to="/games">Games</NavLink>

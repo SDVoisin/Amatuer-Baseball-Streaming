@@ -6,7 +6,7 @@ import { jobHandlers } from "./video/handlers.js";
 
 const problems = checkProductionConfig();
 if (problems.length) {
-  console.error(`Diamond can't start:\n${problems.map((p) => `  - ${p}`).join("\n")}`);
+  console.error(`Diamond Insights can't start:\n${problems.map((p) => `  - ${p}`).join("\n")}`);
   process.exit(1);
 }
 

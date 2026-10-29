@@ -50,7 +50,7 @@ export function FieldsPage() {
         )}
       </div>
       <p className="muted" style={{ marginTop: -12, maxWidth: "70ch" }}>
-        Each field has a computer in the press box running the Diamond field server. It records every camera, streams the game, and uploads the recordings afterwards.
+        Each field has a computer in the press box running the Diamond Insights field server. It records every camera, streams the game, and uploads the recordings afterwards.
       </p>
       {q.isLoading && <p className="muted">Loading…</p>}
       {q.data && !q.data.fields.length && (
@@ -338,7 +338,7 @@ function ServerDialog({ fieldId, token, onClose, onCreated }: { fieldId: string 
             <b>Copy this token now.</b> It's only shown once; if it's lost, set up the field server again.
           </p>
           <div className="code">{token}</div>
-          <p style={{ margin: 0 }}>On the press-box computer, with the Diamond code and FFmpeg installed, run:</p>
+          <p style={{ margin: 0 }}>On the press-box computer, with the Diamond Insights code and FFmpeg installed, run:</p>
           <div className="code">{`DIAMOND_URL=${origin} FIELD_TOKEN=${token} pnpm --filter @diamond/field-agent start`}</div>
           <button className="btn" type="button" onClick={() => void navigator.clipboard?.writeText(token).then(() => toast("Token copied"))}>
             Copy token
