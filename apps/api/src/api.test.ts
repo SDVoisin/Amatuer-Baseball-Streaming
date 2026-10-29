@@ -387,3 +387,63 @@ describe("league setup", () => {
     expect((await app.inject({ method: "DELETE", url: `/api/teams/${other.id}`, headers: admin })).statusCode).toBe(200);
   });
 });
+
+describe("accounts", () => {
+  it("invites someone with a one-time link, resets and changes passwords, and switches accounts off", async () => {
+    const admin = await login("admin@example.com");
+    const team = (await db.execute(sql`select team_id from user_teams limit 1`)).rows[0] as { team_id: string };
+    const inv = await app.inject({ method: "POST", url: "/api/users", headers: admin, payload: { email: "New.Coach@Example.com", name: "New Coach", role: "coach", teamIds: [team.team_id] } });
+    expect(inv.statusCode).toBe(200);
+    const { link } = inv.json();
+    expect(link.path).toMatch(/^\/welcome\/[\w-]{30,}$/);
+    const token = link.path.split("/").pop();
+    expect((await app.inject({ method: "POST", url: "/api/users", headers: admin, payload: { email: "new.coach@example.com", name: "Dup", role: "coach" } })).statusCode).toBe(409);
+
+    // Before choosing a password they can't sign in, and are told why.
+    const early = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "new.coach@example.com", password: "whatever-123" } });
+    expect(early.json().error).toMatch(/welcome link/);
+
+    expect((await app.inject({ method: "GET", url: `/api/auth/links/${token}` })).json()).toMatchObject({ name: "New Coach", purpose: "invite" });
+    expect((await app.inject({ method: "POST", url: `/api/auth/links/${token}`, payload: { password: "short" } })).json().error).toMatch(/at least 10/);
+    const set = await app.inject({ method: "POST", url: `/api/auth/links/${token}`, payload: { password: "first-pitch-strike" } });
+    expect(set.statusCode).toBe(200);
+    const coachCookie = { cookie: `sid=${set.cookies.find((c) => c.name === "sid")!.value}` };
+    expect((await app.inject({ method: "GET", url: "/api/auth/me", headers: coachCookie })).json()).toMatchObject({ user: { name: "New Coach" }, teamIds: [team.team_id] });
+    // A link works once.
+    expect((await app.inject({ method: "POST", url: `/api/auth/links/${token}`, payload: { password: "another-password" } })).statusCode).toBe(410);
+
+    // Change your own password: the old one stops working.
+    expect((await app.inject({ method: "POST", url: "/api/auth/password", headers: coachCookie, payload: { current: "nope", password: "a-new-password-1" } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/api/auth/password", headers: coachCookie, payload: { current: "first-pitch-strike", password: "a-new-password-1" } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "new.coach@example.com", password: "first-pitch-strike" } })).statusCode).toBe(401);
+
+    // Admin issues a reset link.
+    const users = (await app.inject({ method: "GET", url: "/api/users", headers: admin })).json().users;
+    const me = users.find((u: { email: string }) => u.email === "new.coach@example.com");
+    expect(me).toMatchObject({ status: "active", teams: [{ teamId: team.team_id }] });
+    const reset = (await app.inject({ method: "POST", url: `/api/users/${me.id}/link`, headers: admin })).json().link;
+    expect(reset.purpose).toBe("reset");
+    expect((await app.inject({ method: "POST", url: `/api/auth/links/${reset.path.split("/").pop()}`, payload: { password: "after-the-reset" } })).statusCode).toBe(200);
+    // Resetting signs out every other session.
+    expect((await app.inject({ method: "GET", url: "/api/auth/me", headers: coachCookie })).statusCode).toBe(401);
+
+    // Switching the account off signs them out and blocks sign-in.
+    const again = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "new.coach@example.com", password: "after-the-reset" } });
+    const c2 = { cookie: `sid=${again.cookies.find((c) => c.name === "sid")!.value}` };
+    await app.inject({ method: "PATCH", url: `/api/users/${me.id}`, headers: admin, payload: { disabled: true } });
+    expect((await app.inject({ method: "GET", url: "/api/auth/me", headers: c2 })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "new.coach@example.com", password: "after-the-reset" } })).statusCode).toBe(403);
+    // An admin can't lock themselves out.
+    const adminId = users.find((u: { email: string }) => u.email === "admin@example.com").id;
+    expect((await app.inject({ method: "PATCH", url: `/api/users/${adminId}`, headers: admin, payload: { role: "coach" } })).statusCode).toBe(409);
+  });
+
+  it("slows down password guessing", async () => {
+    const { resetSignInThrottle } = await import("./routes/auth.js");
+    resetSignInThrottle();
+    const attempt = () => app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "coach@example.com", password: "guess" } });
+    for (let i = 0; i < 8; i++) expect((await attempt()).statusCode).toBe(401);
+    expect((await attempt()).statusCode).toBe(429);
+    resetSignInThrottle();
+  });
+});

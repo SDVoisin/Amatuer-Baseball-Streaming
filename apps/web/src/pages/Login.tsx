@@ -55,7 +55,7 @@ export function LoginPage() {
           {busy ? "Signing in…" : "Sign in"}
         </button>
         <p className="muted" style={{ fontSize: 13 }}>
-          Forgot your password? Ask your league admin to reset it.
+          Forgot your password? Ask your league admin for a password reset link.
         </p>
       </form>
     </div>

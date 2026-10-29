@@ -35,9 +35,30 @@ export const users = pgTable("users", {
   id: id(),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
-  passwordHash: text("password_hash").notNull(),
+  /** Null until the person opens their invite link and chooses a password. */
+  passwordHash: text("password_hash"),
   /** admin | operator | coach | player | parent | recruiter */
   role: text("role").notNull(),
+  /** Set when an admin switches the account off; it can't sign in. */
+  disabledAt: timestamp("disabled_at", { withTimezone: true }),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/**
+ * One-time links for setting a password: an invite for a new account, or a reset an admin
+ * issues. Only a hash of the token is stored.
+ */
+export const userTokens = pgTable("user_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** invite | reset */
+  purpose: text("purpose").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
 

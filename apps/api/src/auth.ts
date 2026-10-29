@@ -11,7 +11,7 @@
  */
 import crypto from "node:crypto";
 import { promisify } from "node:util";
-import { and, eq, gt, inArray, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Role } from "@diamond/shared";
 import { config } from "./config.js";
@@ -62,7 +62,7 @@ export async function userFromSession(db: Db, sessionId: string | undefined): Pr
     .select({ id: s.users.id, email: s.users.email, name: s.users.name, role: s.users.role })
     .from(s.sessions)
     .innerJoin(s.users, eq(s.users.id, s.sessions.userId))
-    .where(and(eq(s.sessions.id, sessionId), gt(s.sessions.expiresAt, new Date())));
+    .where(and(eq(s.sessions.id, sessionId), gt(s.sessions.expiresAt, new Date()), isNull(s.users.disabledAt)));
   return row ? { ...row, role: row.role as Role } : null;
 }
 

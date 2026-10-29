@@ -165,6 +165,14 @@ a {
   color: var(--on-board-2);
   font-size: 14px;
 }
+.topbar .who .who-name {
+  color: var(--on-board-2);
+  text-decoration: none;
+}
+.topbar .who .who-name:hover {
+  color: var(--on-board);
+  text-decoration: underline;
+}
 .topbar .who button {
   background: none;
   border: 1px solid var(--on-board-2);
@@ -687,7 +695,7 @@ table.stats td.click {
   .topbar nav a {
     padding: 0 var(--s2);
   }
-  .topbar .who span {
+  .topbar .who .who-name {
     display: none;
   }
   .page {

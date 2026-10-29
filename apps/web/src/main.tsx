@@ -9,6 +9,9 @@ import { FieldsPage } from "./pages/Fields";
 import { OverlayPage } from "./pages/Overlay";
 import { GamePage } from "./pages/Game";
 import { LeaguePage } from "./pages/League";
+import { AccountPage } from "./pages/Account";
+import { PeoplePage } from "./pages/People";
+import { WelcomePage } from "./pages/Welcome";
 import { GamesPage } from "./pages/Games";
 import { LoginPage } from "./pages/Login";
 import { PlayerPage } from "./pages/Player";
@@ -45,9 +48,12 @@ function Shell() {
           <NavLink to="/playlists">Playlists</NavLink>
           {can.coach && <NavLink to="/league">League</NavLink>}
           {can.coach && <NavLink to="/fields">Fields</NavLink>}
+          {can.admin && <NavLink to="/people">People</NavLink>}
         </nav>
         <div className="who">
-          <span>{me.user.name}</span>
+          <Link to="/account" className="who-name" title="Your account">
+            {me.user.name}
+          </Link>
           <button type="button" onClick={signOut}>
             Sign out
           </button>
@@ -75,6 +81,7 @@ createRoot(document.getElementById("root")!).render(
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/share/:token" element={<SharePage />} />
+            <Route path="/welcome/:token" element={<WelcomePage />} />
             <Route path="/overlay/:id" element={<OverlayPage />} />
             <Route element={<Shell />}>
               <Route index element={<Home />} />
@@ -87,6 +94,8 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/playlists/:id" element={<PlaylistPage />} />
               <Route path="/fields" element={<FieldsPage />} />
               <Route path="/league" element={<LeaguePage />} />
+              <Route path="/people" element={<PeoplePage />} />
+              <Route path="/account" element={<AccountPage />} />
               <Route path="*" element={<div className="page"><h1>Page not found</h1><p><Link to="/">Go to the schedule</Link></p></div>} />
             </Route>
           </Routes>
