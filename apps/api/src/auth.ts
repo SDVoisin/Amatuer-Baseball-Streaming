@@ -168,7 +168,10 @@ export function setSessionCookie(reply: FastifyReply, id: string, expiresAt: Dat
 // segment URLs resolved relative to a playlist inherit it. Links can't be scraped and reused later.
 
 export function signMediaToken(scope: string, ttlSec = config.mediaTokenTtlSec): string {
-  const exp = Math.floor(Date.now() / 1000) + ttlSec;
+  // Expiry is rounded up to the hour, so a video's URL stays the same for an hour at a time:
+  // the player doesn't reload when a page refreshes its data, and the browser can reuse
+  // cached segments. Links are good for at least ttlSec.
+  const exp = Math.ceil((Date.now() / 1000 + ttlSec) / 3600) * 3600;
   const sig = crypto.createHmac("sha256", config.sessionSecret).update(`${scope}:${exp}`).digest("base64url").slice(0, 32);
   return `${exp}.${sig}`;
 }

@@ -1,8 +1,14 @@
 import { buildApp } from "./app.js";
-import { config } from "./config.js";
+import { checkProductionConfig, config } from "./config.js";
 import { createDb } from "./db/client.js";
 import { startWorker } from "./jobs.js";
 import { jobHandlers } from "./video/handlers.js";
+
+const problems = checkProductionConfig();
+if (problems.length) {
+  console.error(`Diamond can't start:\n${problems.map((p) => `  - ${p}`).join("\n")}`);
+  process.exit(1);
+}
 
 const { db, pool } = createDb();
 // In development the video worker runs inside the API process. In production, run

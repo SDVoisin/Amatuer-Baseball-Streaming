@@ -1328,3 +1328,53 @@ details.settings > summary {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Getting started ── */
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.checklist li {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 34px;
+  color: var(--ink-2);
+}
+.checklist li.next {
+  color: var(--ink);
+  font-weight: 600;
+}
+.checklist li.done {
+  color: var(--ink-2);
+}
+.checklist li.done > span:nth-child(2) {
+  text-decoration: line-through;
+  text-decoration-color: var(--rule-strong);
+}
+.checklist .tick {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--rule-strong);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  flex: none;
+}
+.checklist li.done .tick {
+  background: var(--ball);
+  border-color: var(--ball);
+  color: #fff;
+}
+.checklist li.next .tick {
+  border-color: var(--ink);
+}
+.checklist .btn {
+  margin-left: auto;
+}

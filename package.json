@@ -14,6 +14,7 @@
     "typecheck": "pnpm -r typecheck",
     "db:up": "docker compose up -d postgres",
     "db:migrate": "pnpm --filter @diamond/api db:migrate",
-    "db:seed": "pnpm --filter @diamond/api db:seed"
+    "db:seed": "pnpm --filter @diamond/api db:seed",
+    "league:setup": "pnpm --filter @diamond/api league:setup"
   }
 }

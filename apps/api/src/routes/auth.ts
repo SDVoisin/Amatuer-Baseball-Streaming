@@ -31,7 +31,7 @@ const RESET_DAYS = 3;
 const hashToken = (t: string) => crypto.createHash("sha256").update(t).digest("hex");
 
 /** Issue a one-time link, replacing any unused links of the same kind. */
-async function issueToken(db: Db, userId: string, purpose: "invite" | "reset", createdBy: string) {
+export async function issueToken(db: Db, userId: string, purpose: "invite" | "reset", createdBy: string | null) {
   await db.delete(s.userTokens).where(and(eq(s.userTokens.userId, userId), isNull(s.userTokens.usedAt)));
   const token = crypto.randomBytes(24).toString("base64url");
   const expiresAt = new Date(Date.now() + (purpose === "invite" ? INVITE_DAYS : RESET_DAYS) * 86400_000);

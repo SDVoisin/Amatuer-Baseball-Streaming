@@ -48,7 +48,7 @@ export function GamesPage() {
         <tbody>
           {list.map((g) => {
             const v = videoStatus(g);
-            const started = g.status !== "scheduled";
+            const started = !["scheduled", "postponed", "cancelled"].includes(g.status);
             return (
               <tr key={g.id}>
                 <td>{formatDateTime(g.scheduledAt)}</td>
@@ -91,6 +91,7 @@ export function GamesPage() {
           </div>
         )}
       </div>
+      {can.admin && data && <SetupChecklist games={games.length} onSchedule={() => setAdding(true)} />}
       {isLoading && <p className="muted">Loading the schedule…</p>}
       {error && <p className="error-text">{(error as Error).message}</p>}
       {data && !games.length && (
@@ -239,5 +240,58 @@ function ScheduleDialog({ open, onClose }: { open: boolean; onClose: () => void 
         </label>
       </div>
     </Dialog>
+  );
+}
+
+/** Getting started, for a new league's admin. Disappears once the league is set up. */
+function SetupChecklist({ games, onSchedule }: { games: number; onSchedule: () => void }) {
+  const leagues = useQuery({ queryKey: ["leagues"], queryFn: () => api<{ leagues: { seasons: { id: string; year: number }[] }[] }>("/api/leagues") });
+  const latest = [...(leagues.data?.leagues.flatMap((l) => l.seasons) ?? [])].sort((a, b) => b.year - a.year)[0];
+  const season = useQuery({
+    queryKey: ["season", latest?.id],
+    queryFn: () => api<{ teams: Team[]; fields: { id: string }[] }>(`/api/seasons/${latest!.id}`),
+    enabled: Boolean(latest),
+  });
+  const players = useQuery({ queryKey: ["players"], queryFn: () => api<{ players: unknown[] }>("/api/players") });
+  const people = useQuery({ queryKey: ["people"], queryFn: () => api<{ users: unknown[] }>("/api/users") });
+  if (!leagues.data || !players.data || !people.data || (latest && !season.data)) return null;
+  const steps = [
+    { done: Boolean(latest) && (season.data?.teams.length ?? 0) >= 2, text: "Add this year's season and its teams", to: "/league", action: "Go to League" },
+    { done: players.data.players.length >= 9, text: "Put players on the team rosters (paste them from a spreadsheet)", to: "/league", action: "Go to League" },
+    { done: (season.data?.fields.length ?? 0) > 0, text: "Add the fields you play at", to: "/fields", action: "Go to Fields" },
+    { done: people.data.users.length > 1, text: "Invite coaches, video operators and families", to: "/people", action: "Go to People" },
+    { done: games > 0, text: "Schedule the first game", to: null, action: "Schedule a game" },
+  ];
+  if (steps.every((x) => x.done)) return null;
+  const next = steps.findIndex((x) => !x.done);
+  return (
+    <section className="panel stack" style={{ marginBottom: 24 }} aria-labelledby="setup-title">
+      <h2 id="setup-title" style={{ margin: 0 }}>
+        Set up your league
+      </h2>
+      <ol className="checklist">
+        {steps.map((x, i) => (
+          <li key={x.text} className={x.done ? "done" : i === next ? "next" : undefined}>
+            <span className="tick" aria-hidden="true">
+              {x.done ? "✓" : i + 1}
+            </span>
+            <span>
+              {x.text}
+              {x.done && <span className="visually-hidden"> (done)</span>}
+            </span>
+            {i === next &&
+              (x.to ? (
+                <Link className="btn small primary" to={x.to}>
+                  {x.action}
+                </Link>
+              ) : (
+                <button className="btn small primary" type="button" onClick={onSchedule}>
+                  {x.action}
+                </button>
+              ))}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

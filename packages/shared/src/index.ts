@@ -1,3 +1,5 @@
+import "./zodSetup.js";
+
 export * from "./types.js";
 export * from "./gameState.js";
 export * from "./clips.js";

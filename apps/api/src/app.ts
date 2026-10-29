@@ -5,7 +5,7 @@ import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import { ZodError } from "zod";
 import { GameLogError } from "@diamond/shared";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { HttpError, SESSION_COOKIE, deviceMayCall, hashToken, userFromSession } from "./auth.js";
 import { config } from "./config.js";
 import { type Db, schema } from "./db/client.js";
@@ -39,6 +39,8 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
     logger: opts.logger ?? false,
     // Upload chunks arrive as raw bodies; allow up to 64 MB per chunk.
     bodyLimit: 64 * 1024 * 1024,
+    // Behind a reverse proxy (Caddy, nginx, a platform's load balancer), trust its client address.
+    trustProxy: config.trustProxy,
   });
   app.decorate("deps", deps);
   await app.register(cookie, { secret: config.sessionSecret });
@@ -78,7 +80,44 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
     return reply.status(500).send({ error: "Something went wrong" });
   });
 
-  app.get("/api/health", async () => ({ ok: true }));
+  // Security headers on every response. The web app's own pages also get a content policy.
+  app.addHook("onSend", async (req, reply, payload) => {
+    reply.header("X-Content-Type-Options", "nosniff");
+    // Invite, reset and share links carry their token in the path; never send it to other sites.
+    reply.header("Referrer-Policy", "same-origin");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (config.isProduction) reply.header("Strict-Transport-Security", "max-age=31536000");
+    const type = String(reply.getHeader("content-type") ?? "");
+    if (type.startsWith("text/html")) {
+      reply.header(
+        "Content-Security-Policy",
+        [
+          "default-src 'self'",
+          "img-src 'self' data: blob:",
+          "media-src 'self' blob:",
+          "worker-src 'self' blob:",
+          // The score-bug overlay page uses a style element.
+          "style-src 'self' 'unsafe-inline'",
+          "connect-src 'self'",
+          "frame-ancestors 'none'",
+          "base-uri 'self'",
+          "form-action 'self'",
+        ].join("; "),
+      );
+    }
+    return payload;
+  });
+
+  /** For uptime checks and container health: the API is up and can reach the database. */
+  app.get("/api/health", async (_req, reply) => {
+    try {
+      await deps.db.execute(sql`select 1`);
+      return { ok: true };
+    } catch {
+      return reply.status(503).send({ ok: false, error: "Database unreachable" });
+    }
+  });
   await app.register(authRoutes);
   await app.register(leagueRoutes);
   await app.register(gameRoutes);
@@ -94,10 +133,15 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
 
   // Production: serve the built web app, with client-side routes falling back to index.html.
   if (config.webDist && existsSync(config.webDist)) {
-    await app.register(fastifyStatic, { root: config.webDist, wildcard: false });
+    await app.register(fastifyStatic, {
+      root: config.webDist,
+      wildcard: false,
+      // Built assets have content hashes in their names, so they never change; the page itself always revalidates.
+      setHeaders: (res, file) => res.header("Cache-Control", /[\\/]assets[\\/]/.test(file) ? "public, max-age=31536000, immutable" : "no-cache"),
+    });
     app.setNotFoundHandler((req, reply) => {
       if (req.method === "GET" && !req.url.startsWith("/api/") && !req.url.startsWith("/media/")) {
-        return reply.sendFile("index.html");
+        return reply.header("Cache-Control", "no-cache").sendFile("index.html");
       }
       return reply.status(404).send({ error: "Not found" });
     });

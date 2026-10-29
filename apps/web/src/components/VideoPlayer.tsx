@@ -61,8 +61,14 @@ export const VideoPlayer = forwardRef<
     pause: () => videoRef.current?.pause(),
   }));
 
+  // The same video with a freshly signed link shouldn't reload the player (and lose its place).
+  const srcKey = src?.replace(/^\/media\/[^/]+\//, "/media/") ?? null;
+  const srcRef = useRef(src);
+  srcRef.current = src;
+
   useEffect(() => {
     const video = videoRef.current;
+    const src = srcRef.current;
     if (!video || !src) return;
     setError(null);
     endedRef.current = false;
@@ -93,7 +99,7 @@ export const VideoPlayer = forwardRef<
     };
     // speed is applied separately; re-running on speed change would reload the video
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src, startSec, autoPlay]);
+  }, [srcKey, startSec, autoPlay]);
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = speed;

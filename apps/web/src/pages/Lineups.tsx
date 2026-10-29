@@ -30,7 +30,10 @@ function suggest(roster: RosterPlayer[]): { order: Slot[]; pitcherId: string } {
       order.push({ playerId: p.id, position: "DH" });
     }
   }
-  return { order, pitcherId: pitchers[0]?.id ?? "" };
+  // Not enough hitters for a DH: the starting pitcher bats (common in amateur ball).
+  const pitcherId = pitchers[0]?.id ?? "";
+  if (order.length < 9 && pitcherId) order.push({ playerId: pitcherId, position: "P" });
+  return { order, pitcherId };
 }
 
 export function LineupsTab({ game }: { game: GameDetail }) {

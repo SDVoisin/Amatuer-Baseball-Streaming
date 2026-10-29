@@ -18,8 +18,13 @@ export function GamePage() {
   const q = useQuery({
     queryKey: ["game", id],
     queryFn: () => api<GameDetail>(`/api/games/${id}`),
-    // While live, keep the score and video list fresh.
-    refetchInterval: (query) => (query.state.data?.game.status === "live" ? 5000 : false),
+    // While live, or while video is uploading or being processed, keep the page fresh.
+    refetchInterval: (query) => {
+      const d = query.state.data;
+      if (d?.game.status === "live") return 5000;
+      if (d?.assets.some((a) => a.status === "uploaded" || a.status === "processing" || a.offsetPending)) return 5000;
+      return false;
+    },
   });
   if (q.error) return <main className="page"><p className="error-text">{(q.error as Error).message}</p></main>;
   if (!q.data) return <main className="page"><p className="muted">Loading game…</p></main>;
