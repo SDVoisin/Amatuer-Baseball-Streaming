@@ -62,6 +62,7 @@ export const ANGLE_NAMES: Record<string, string> = {
   high_home: "High home",
   open_1b: "1B side",
   open_3b: "3B side",
+  program: "Stream (program feed)",
   other: "Other",
 };
 

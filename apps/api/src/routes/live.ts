@@ -3,7 +3,7 @@
  * (one operator at a time), recording settings, and the score-bug feed for overlays.
  */
 import crypto from "node:crypto";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -32,6 +32,8 @@ import { fileSize, paths } from "../video/storage.js";
 
 const uuid = z.string().uuid();
 const LOCK_STALE_MS = 60_000;
+/** How long the field server gets to start recording before the control room lets the operator try again. */
+const START_TIMEOUT_MS = 90_000;
 
 type Server = typeof s.fieldServers.$inferSelect;
 
@@ -263,7 +265,23 @@ export async function liveRoutes(app: FastifyInstance) {
     if (!server) throw new HttpError(409, "No field server is set up at this game's field");
     if (!isOnline(server)) throw new HttpError(409, `${server.name} is offline. Check that it's powered on and connected.`);
     const live = liveFor(game);
-    if (body.type === "start" && (live.status === "live" || live.status === "starting")) throw new HttpError(409, "Already recording");
+    if (body.type === "start" && live.status === "live") throw new HttpError(409, "Already recording");
+    if (body.type === "start" && live.status === "starting") {
+      // A start that the field server is still working on blocks another one; a lost or failed one doesn't.
+      const [pending] = await db
+        .select({ id: s.fieldCommands.id })
+        .from(s.fieldCommands)
+        .where(
+          and(
+            eq(s.fieldCommands.gameId, id),
+            eq(s.fieldCommands.type, "start"),
+            inArray(s.fieldCommands.status, ["queued", "sent"]),
+            gt(s.fieldCommands.createdAt, new Date(Date.now() - START_TIMEOUT_MS)),
+          ),
+        )
+        .limit(1);
+      if (pending) throw new HttpError(409, "Already starting");
+    }
     if (body.type !== "start" && body.type !== "set_overlay" && live.status !== "live") throw new HttpError(409, "The game isn't live");
 
     const { type, ...payload } = body;

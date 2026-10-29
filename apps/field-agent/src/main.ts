@@ -136,8 +136,16 @@ class Agent {
         ? { gameId: uploadGame, uploads: this.uploader.progress(uploadGame) }
         : null;
     const res = await this.api.json<{ commands: FieldCommand[] }>("POST", "/api/field/heartbeat", { status: await this.status(), live, waitSec });
-    for (const cmd of res.commands) void this.handle(cmd);
+    for (const cmd of res.commands) {
+      // The platform hands a command over again if it hasn't heard back yet; run each one once.
+      if (this.handled.has(cmd.id)) continue;
+      this.handled.add(cmd.id);
+      if (this.handled.size > 500) this.handled.delete(this.handled.values().next().value!);
+      void this.handle(cmd);
+    }
   }
+
+  private handled = new Set<string>();
 
   /** Report now, without waiting for the next heartbeat (e.g. a stream destination just dropped). */
   private reportSoon = debounce(() => void this.heartbeat(0).catch(() => {}), 500);

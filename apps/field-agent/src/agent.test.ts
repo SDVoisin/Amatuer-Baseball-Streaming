@@ -1,7 +1,7 @@
 import net from "node:net";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildEventPlaylist, parseVolume, playlistSegments } from "./ffmpeg.js";
-import { relayFailure } from "./production.js";
+import { relayFailure, videoSelectChain } from "./production.js";
 import { zmqRequest } from "./zmq.js";
 
 /** A tiny ZMTP 3.0 REP peer that answers like FFmpeg's zmq filter. */
@@ -96,5 +96,13 @@ describe("stream destinations", () => {
     expect(relayFailure("[flv @ 0x1] Failed to update header with correct filesize.")).toMatch(/closed the connection/);
     expect(relayFailure("[rtmp @ 0x1] Server error: 403 Forbidden")).toMatch(/stream key/);
     expect(relayFailure("something new")).toBe("Stream stopped reaching this destination.");
+  });
+});
+
+describe("program mixer", () => {
+  it("only uses the live camera switch when there's more than one camera", () => {
+    expect(videoSelectChain(1, 0, true)).toBe("[v0]null");
+    expect(videoSelectChain(3, 1, true)).toMatch(/^\[v0\]\[v1\]\[v2\]streamselect@sel=inputs=3:map=1,zmq=/);
+    expect(videoSelectChain(3, 2, false)).toBe("[v2]null");
   });
 });

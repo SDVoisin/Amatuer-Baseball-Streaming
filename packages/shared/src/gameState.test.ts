@@ -316,6 +316,7 @@ describe("live production", async () => {
       pitcher: { id: "p", name: "Jonah Barnes", number: "22", pitches: 61 },
       lastPitch: { result: "ball", pitchType: "slider", velocityMph: 74.6 },
       overlayVisible: true,
+      overlayPosition: "top",
       updatedAt: "",
     });
     expect(l1).toBe("RIV 2   LAK 1    BOT 4   2-1   1 OUT   ON 1ST & 3RD");

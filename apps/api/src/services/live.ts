@@ -156,6 +156,7 @@ export async function liveGameState(db: Db, gameId: string): Promise<LiveGameSta
     pitcher,
     lastPitch,
     overlayVisible: live.overlayVisible,
+    overlayPosition: recordingFor(game).overlayPosition,
     updatedAt: new Date().toISOString(),
   };
   liveStateCache.set(gameId, { at: Date.now(), value });

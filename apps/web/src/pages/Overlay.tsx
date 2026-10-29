@@ -10,6 +10,7 @@ const css = `
 html, body, #root { background: transparent !important; margin: 0; }
 .bug { position: fixed; left: 3.2vw; bottom: 5vh; font-family: var(--font); color: #f3f5f2; display: flex; flex-direction: column; align-items: flex-start; gap: 0.35vw;
   transition: opacity 300ms ease, transform 300ms ease; }
+.bug.top { bottom: auto; top: 4vh; }
 .bug.hidden { opacity: 0; transform: translateY(1vw); }
 .bug .main { display: flex; align-items: stretch; background: #173a2c; border-radius: 0.35vw; overflow: hidden; box-shadow: 0 0.4vw 1.2vw rgba(0,0,0,.35); }
 .bug .teams { display: grid; grid-template-columns: 0.35vw auto auto; font-stretch: 72%; font-weight: 800; font-size: 1.75vw; line-height: 1.25; }
@@ -65,7 +66,7 @@ export function OverlayPage() {
   return (
     <>
       <style>{css}</style>
-      <div className={`bug${s.overlayVisible ? "" : " hidden"}`} aria-hidden={!s.overlayVisible}>
+      <div className={`bug${s.overlayPosition === "top" ? " top" : ""}${s.overlayVisible ? "" : " hidden"}`} aria-hidden={!s.overlayVisible}>
         <div className="main">
           <div className="teams">
             <span className="stripe" style={{ background: s.away.color ?? "#a9c2b5" }} />

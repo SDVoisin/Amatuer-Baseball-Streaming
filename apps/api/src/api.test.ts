@@ -196,8 +196,20 @@ describe("live production (Phase 2)", () => {
     await app.inject({ method: "POST", url: "/api/field/heartbeat", headers: device(), payload: { status: { cameras: {} }, waitSec: 0 } });
     const start = await app.inject({ method: "POST", url: `${gameUrl}/control/command`, headers: op, payload: { type: "start" } });
     expect(start.statusCode).toBe(200);
+    // A second "go live" while the first is on its way is refused.
+    const again = await app.inject({ method: "POST", url: `${gameUrl}/control/command`, headers: op, payload: { type: "start" } });
+    expect(again.json().error).toBe("Already starting");
     const hb = (await app.inject({ method: "POST", url: "/api/field/heartbeat", headers: device(), payload: { status: { cameras: {} }, waitSec: 0 } })).json();
     expect(hb.commands.map((c: { type: string }) => c.type)).toEqual(["start"]);
+    // Handed over but never answered (say the connection died on the way): it's handed over again.
+    const beatNow = async () =>
+      (await app.inject({ method: "POST", url: "/api/field/heartbeat", headers: device(), payload: { status: { cameras: {} }, waitSec: 0 } })).json().commands;
+    expect(await beatNow()).toEqual([]);
+    await db.execute(sql`update field_commands set sent_at = now() - interval '20 seconds' where id = ${hb.commands[0].id}`);
+    expect((await beatNow()).map((c: { id: string }) => c.id)).toEqual([hb.commands[0].id]);
+    await app.inject({ method: "POST", url: `/api/field/commands/${hb.commands[0].id}/result`, headers: device(), payload: { ok: true } });
+    await db.execute(sql`update field_commands set sent_at = now() - interval '20 seconds' where id = ${hb.commands[0].id}`);
+    expect(await beatNow()).toEqual([]);
 
     // The field server reports it's live; the program feed becomes a live video.
     const started = (

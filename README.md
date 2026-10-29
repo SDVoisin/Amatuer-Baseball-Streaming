@@ -111,8 +111,8 @@ camera switching, use an FFmpeg build with ZeroMQ (`--enable-libzmq`, as in most
    DIAMOND_URL=https://diamond.yourleague.org FIELD_TOKEN=fs_... pnpm --filter @diamond/field-agent start
    ```
 
-3. Add the cameras under **Fields**. Snapshots appear within a few seconds of the PC connecting.
-4. On a game's **Control room** tab, choose the cameras, stream destinations and bitrates. With **Start automatically before the game** on, the field server starts recording before first pitch.
+3. Add the cameras under **Fields**. One camera is enough (a camcorder behind center field into a capture card works); add more angles when you have them. Snapshots appear within a few seconds of the PC connecting.
+4. On a game's **Control room** tab, choose the cameras, stream destinations, bitrates and where the score bug sits (top suits a center-field camera, where the action fills the bottom of the frame). With **Start automatically before the game** on, the field server starts recording before first pitch.
 
 | Setting | Default | |
 | --- | --- | --- |

@@ -88,6 +88,18 @@ async function readSegments(dir: string) {
   }
 }
 
+/**
+ * The program mixer's camera picker. With several cameras and a ZeroMQ build it's a live switch
+ * (streamselect, which needs at least two inputs); with one camera, or no ZeroMQ, it's that camera.
+ */
+export function videoSelectChain(cameras: number, selectIndex: number, seamless: boolean): string {
+  if (seamless && cameras > 1) {
+    const inputs = Array.from({ length: cameras }, (_, i) => `[v${i}]`).join("");
+    return `${inputs}streamselect@sel=inputs=${cameras}:map=${selectIndex},zmq=bind_address='tcp\\://127.0.0.1\\:${ZMQ_VIDEO}'`;
+  }
+  return `[v${selectIndex}]null`;
+}
+
 /** A plain-language reason a stream destination dropped, from the relay's FFmpeg log. */
 export function relayFailure(log: string): string {
   const l = log.toLowerCase();
@@ -250,16 +262,20 @@ export class Production {
     const chains: string[] = [];
     const shift = (c: CameraRun) => ((c.startedAt! - this.baseTime!) / 1000 - c.pts0).toFixed(4);
     live.forEach((c, i) => chains.push(`[${i}:v]setpts=PTS+(${shift(c)})/TB,fps=30,scale=${w}:${h},setsar=1[v${i}]`));
-    const sel = this.seamless
-      ? `${live.map((_, i) => `[v${i}]`).join("")}streamselect@sel=inputs=${live.length}:map=${selectIndex},zmq=bind_address='tcp\\://127.0.0.1\\:${ZMQ_VIDEO}'`
-      : `[v${selectIndex}]null`;
+    const sel = videoSelectChain(live.length, selectIndex, this.seamless);
     const bug: string[] = [];
     if (rec.overlay && font) {
-      const big = Math.round(h / 20);
-      const small = Math.round(h / 30);
+      const big = Math.round(h / 26);
+      const small = Math.round(h / 38);
+      const top = rec.overlayPosition !== "bottom";
       const line = (n: number, size: number, y: string) =>
         `drawtext=fontfile=${fq(font)}:textfile=${fq(path.join(this.overlayDir, `l${n}.txt`))}:reload=1:expansion=none:fontsize=${size}:fontcolor=white:box=1:boxcolor=0x173A2C@0.92:boxborderw=${Math.round(size / 3)}:x=${Math.round(w * 0.03)}:y=${y}`;
-      bug.push(line(1, big, `h-${Math.round(h * 0.2)}`), line(2, small, `h-${Math.round(h * 0.125)}`), line(3, small, `h-${Math.round(h * 0.075)}`));
+      // Three stacked lines: score/count/bases, then the batter, then the pitcher.
+      const y1 = top ? Math.round(h * 0.04) : Math.round(h * 0.79);
+      const y2 = y1 + Math.round(big * 1.65);
+      const y3 = y2 + Math.round(small * 1.55);
+      const ys = [y1, y2, y3];
+      bug.push(line(1, big, String(ys[0])), line(2, small, String(ys[1])), line(3, small, String(ys[2])));
     }
     chains.push(`${sel}${bug.length ? `,${bug.join(",")}` : ""}[vout]`);
 
@@ -485,6 +501,11 @@ export class Production {
     const live = this.cams.filter((c) => !c.error);
     const idx = live.findIndex((c) => c.cam.id === cameraId);
     if (idx === -1) throw new Error("That camera isn't sending a picture");
+    if (live.length === 1) {
+      // Only one camera: it's already on the program feed.
+      this.programCameraId = cameraId;
+      return;
+    }
     if (this.seamless) {
       const reply = await zmqRequest(ZMQ_VIDEO, `streamselect@sel map ${idx}`);
       if (!reply.startsWith("0")) throw new Error(`Switch failed: ${reply}`);

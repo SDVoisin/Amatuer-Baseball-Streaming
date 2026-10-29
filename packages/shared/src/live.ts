@@ -32,6 +32,8 @@ export const recordingConfigSchema = z.object({
   resolution: z.enum(["1920x1080", "1280x720", "960x540"]).default("1280x720"),
   sendToPlatform: z.boolean().default(true),
   overlay: z.boolean().default(true),
+  /** Where the burned-in score bug sits. Top suits a center-field camera, where the action fills the bottom. */
+  overlayPosition: z.enum(["top", "bottom"]).default("top"),
   destinations: z.array(destinationSchema).max(4).default([]),
 });
 export type RecordingConfig = z.infer<typeof recordingConfigSchema>;
@@ -159,6 +161,7 @@ export interface LiveGameState {
   pitcher: { id: string; name: string; number: string | null; pitches: number } | null;
   lastPitch: { result: string; pitchType: string | null; velocityMph: number | null } | null;
   overlayVisible: boolean;
+  overlayPosition: "top" | "bottom";
   updatedAt: string;
 }
 

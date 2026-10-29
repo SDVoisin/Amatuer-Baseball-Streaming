@@ -16,7 +16,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { type FieldServerStatus, type LiveState, parseLiveDurations } from "@diamond/shared";
@@ -26,6 +26,9 @@ import { commandBus, liveFor, recordingFor, updateLive } from "../services/live.
 import { ensureDir, paths } from "../video/storage.js";
 
 const uuid = z.string().uuid();
+
+/** A command handed to the field server but not answered in this long is handed over again. */
+export const REDELIVER_MS = 15_000;
 
 export async function fieldRoutes(app: FastifyInstance) {
   const { db } = app.deps;
@@ -78,7 +81,7 @@ export async function fieldRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post("/api/field/heartbeat", async (req) => {
+  app.post("/api/field/heartbeat", async (req, reply) => {
     const device = requireDevice(req);
     const body = z
       .object({
@@ -121,12 +124,23 @@ export async function fieldRoutes(app: FastifyInstance) {
       }));
     }
 
-    // Long-poll: hand over queued commands as soon as there are any.
+    // Long-poll: hand over queued commands as soon as there are any. A command handed over but not
+    // answered within REDELIVER_MS is handed over again (the field server ignores ones it already ran),
+    // so a command given to a connection that died on the way is never lost.
     const take = async () => {
+      if (reply.raw.destroyed || req.raw.socket?.destroyed) return [];
       const rows = await db
         .update(s.fieldCommands)
         .set({ status: "sent", sentAt: new Date() })
-        .where(and(eq(s.fieldCommands.fieldServerId, device.id), eq(s.fieldCommands.status, "queued")))
+        .where(
+          and(
+            eq(s.fieldCommands.fieldServerId, device.id),
+            or(
+              eq(s.fieldCommands.status, "queued"),
+              and(eq(s.fieldCommands.status, "sent"), lt(s.fieldCommands.sentAt, new Date(Date.now() - REDELIVER_MS))),
+            ),
+          ),
+        )
         .returning();
       return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
     };
@@ -136,12 +150,13 @@ export async function fieldRoutes(app: FastifyInstance) {
         const done = () => {
           clearTimeout(timer);
           commandBus.off(device.id, done);
-          req.raw.off("close", done);
+          reply.raw.off("close", done);
           resolve();
         };
         const timer = setTimeout(done, body.waitSec * 1000);
         commandBus.on(device.id, done);
-        req.raw.on("close", done);
+        // The response's "close" fires if the field server goes away while we wait.
+        reply.raw.on("close", done);
       });
       commands = await take();
     }
@@ -159,6 +174,12 @@ export async function fieldRoutes(app: FastifyInstance) {
       .update(s.fieldCommands)
       .set({ status: body.ok ? "done" : "failed", result: (body.result ?? null) as never, doneAt: new Date() })
       .where(and(eq(s.fieldCommands.id, id), eq(s.fieldCommands.fieldServerId, device.id)));
+    const [cmd] = await db.select().from(s.fieldCommands).where(eq(s.fieldCommands.id, id));
+    // A start that failed leaves the game showing why, ready to try again.
+    if (cmd?.type === "start" && cmd.gameId && !body.ok) {
+      const error = (body.result as { error?: string } | undefined)?.error ?? "The field server couldn't start recording";
+      await updateLive(db, cmd.gameId, (cur) => (cur.status === "starting" ? { status: "error", error } : {}));
+    }
     // End the field server's waiting heartbeat so its next one reports the new state right away.
     commandBus.emit(device.id);
     return { ok: true };
@@ -280,12 +301,12 @@ export async function fieldRoutes(app: FastifyInstance) {
     return { bytes, ms: Date.now() - start };
   });
 
-  // Housekeeping: commands nobody picked up in 10 minutes are stale.
+  // Housekeeping: commands the field server hasn't run in 10 minutes are stale.
   const sweep = setInterval(() => {
     void db
       .update(s.fieldCommands)
       .set({ status: "failed", result: { error: "Field server didn't pick this up" } as never })
-      .where(and(eq(s.fieldCommands.status, "queued"), sql`created_at < now() - interval '10 minutes'`))
+      .where(and(inArray(s.fieldCommands.status, ["queued", "sent"]), sql`created_at < now() - interval '10 minutes'`))
       .catch(() => {});
   }, 60_000);
   app.addHook("onClose", async () => clearInterval(sweep));

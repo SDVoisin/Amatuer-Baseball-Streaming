@@ -421,6 +421,15 @@ function RecordingSettings({ gameId, cr }: { gameId: string; cr: ControlRoom }) 
             <input type="checkbox" checked={form.overlay} onChange={(e) => set({ overlay: e.target.checked })} />
             Burn the score bug into the stream
           </label>
+          {form.overlay && (
+            <label className="field">
+              <span>Score bug position</span>
+              <select value={form.overlayPosition} onChange={(e) => set({ overlayPosition: e.target.value as "top" | "bottom" })}>
+                <option value="top">Top left (best for a center-field camera)</option>
+                <option value="bottom">Bottom left</option>
+              </select>
+            </label>
+          )}
         </div>
 
         <div className="panel stack">
