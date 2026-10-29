@@ -189,7 +189,9 @@ CI runs both on every push (`.github/workflows/ci.yml`).
 **Quickest route:** on a fresh Ubuntu server, point your domain's DNS at it, copy this repo over,
 and run `sudo deploy/install.sh diamondinsightsnetwork.com you@example.com "Your Name" "Your League"`.
 It installs Docker, writes `.env` with new secrets, keeps video on an attached storage disk if it
-finds one (`/mnt/volume_*`, or pass a folder as a 5th argument), starts everything behind https
+finds one (the one disk mounted under `/mnt`, or pass a folder as a 5th argument), adds swap on
+small servers, schedules nightly database backups (`deploy/backup.sh`, 14 days kept, beside the
+video), caps container logs, starts everything behind https
 (Caddy, with a Let's Encrypt certificate) and prints the first admin's welcome link. Run it again
 to update: it pulls the latest code and restarts.
 The steps below are the same thing by hand.
@@ -256,7 +258,10 @@ game). A doubleheader from one camera is roughly 6 GB, or 25 GB with originals. 
 only used for full-quality downloads and reels; with `KEEP_ORIGINALS=false` those come from the
 720p copy instead.
 
-**Backups.** Back up the database and the media volume:
+**Backups.** `deploy/install.sh` sets up a nightly database backup (`deploy/backup.sh`, kept 14
+days, in `BACKUP_DIR`). Restore one with
+`gunzip -c <file>.sql.gz | docker compose exec -T postgres psql -U diamond diamond`. To copy
+backups off the server too, or if you set things up by hand:
 
 ```bash
 docker compose exec -T postgres pg_dump -U diamond diamond | gzip > diamond-$(date +%F).sql.gz
@@ -270,9 +275,10 @@ originals, so if you drop them, keep a copy of the camcorder cards.
 
 **Health.** `GET /api/health` checks the database; the image's health check uses it.
 
-CI (`.github/workflows/ci.yml`) runs the tests on every push, then builds the image and starts it
-against Postgres: it checks that unsafe settings are refused, the health check, security headers,
-the web app, `league:setup` and FFmpeg.
+CI (`.github/workflows/ci.yml`) runs the tests on every push, builds the image and starts it
+against Postgres (unsafe settings refused, health check, security headers, the web app,
+`league:setup`, FFmpeg), and runs `deploy/install.sh` on a fresh Ubuntu machine: https through
+Caddy, signing in with the welcome link, the video folder, backups, log limits, then an update.
 
 ## Known limitations (v0.1)
 
