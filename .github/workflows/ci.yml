@@ -97,14 +97,15 @@ jobs:
       - name: Video folder, backups, swap and logs
         # .env is root-only (it holds the secrets), so compose runs with sudo, as on a server.
         run: |
-          set -x
-          sudo grep -q '^MEDIA_DIR=/srv/ci-media$' .env
-          sudo docker compose exec -T api sh -c 'touch /data/write-test && rm /data/write-test'
-          sudo docker compose exec -T worker sh -c 'touch /data/write-test && rm /data/write-test'
-          test -f /etc/cron.d/diamond-insights-backup
-          sudo deploy/backup.sh
-          sudo sh -c 'ls /srv/diamond-backups/diamond-*.sql.gz' && sudo sh -c 'gunzip -c /srv/diamond-backups/diamond-*.sql.gz | grep -q "CREATE TABLE public.users"'
-          test "$(docker inspect --format '{{.HostConfig.LogConfig.Config.max-size}}' "$(sudo docker compose ps -q api)")" = "10m"
+          check() { local name=$1; shift; "$@" || { echo "::error::$name"; exit 1; }; }
+          check "MEDIA_DIR in .env" sudo grep -q '^MEDIA_DIR=/srv/ci-media$' .env
+          check "API can write the video folder" sudo docker compose exec -T api sh -c 'touch /data/write-test && rm /data/write-test'
+          check "Worker can write the video folder" sudo docker compose exec -T worker sh -c 'touch /data/write-test && rm /data/write-test'
+          check "Backup cron installed" test -f /etc/cron.d/diamond-insights-backup
+          check "Backup runs" sudo deploy/backup.sh
+          check "Backup has the users table" sudo sh -c 'gunzip -c /srv/diamond-backups/diamond-*.sql.gz | grep -q "CREATE TABLE public.users"'
+          api=$(sudo docker compose ps -q api)
+          check "Log size limit" test "$(docker inspect --format '{{index .HostConfig.LogConfig.Config "max-size"}}' "$api")" = "10m"
       - name: Run again, as an update
         run: |
           sudo deploy/install.sh localhost admin@example.com "CI Admin" "CI League" | tee update.txt
