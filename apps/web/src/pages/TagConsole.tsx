@@ -129,7 +129,8 @@ function useGameClock(game: GameDetail) {
   });
   const now = useCallback((): number | null => {
     if (mode === "field" && live) return Math.round(serverNow() - live);
-    if (mode === "video" && asset && playerRef.current) return trackToGameMs(asset, playerRef.current.currentTime());
+    // A camera that started before game clock 0 shows negative times at its very start; pitches can't be before 0.
+    if (mode === "video" && asset && playerRef.current) return Math.max(0, trackToGameMs(asset, playerRef.current.currentTime()));
     if (mode === "manual" && liveStart) return Date.now() - liveStart;
     return null;
   }, [asset, liveStart, live, mode]);
@@ -406,6 +407,26 @@ export function TagConsole({ game }: { game: GameDetail }) {
         {!inPlay && (
           <>
             <div className="block">
+              <h3>Result</h3>
+              <div className="result-grid">
+                {RESULT_BUTTONS.map((b) => (
+                  <button key={b.result} type="button" className={b.cls} onClick={() => submitResult(b.result)} disabled={post.isPending} aria-keyshortcuts={b.key}>
+                    {b.text}
+                  </button>
+                ))}
+              </div>
+              <div className="row" style={{ marginTop: 10 }}>
+                {st && st.strikes === 2 && (
+                  <button type="button" className="btn small" onClick={() => submitResult("swinging_strike", "strikeout_reached")}>
+                    Dropped third strike, batter safe
+                  </button>
+                )}
+                <button type="button" className="btn small" onClick={() => post.mutate({ kind: "pa_result", outcome: "intentional_walk", videoTimeMs: gclock.now() })}>
+                  Intentional walk
+                </button>
+              </div>
+            </div>
+            <div className="block">
               <h3>Pitch type and speed (optional)</h3>
               <div className="chip-row" role="group" aria-label="Pitch type">
                 {PITCH_TYPES.filter((t) => t !== "other" && t !== "knuckleball").map((t) => (
@@ -442,26 +463,6 @@ export function TagConsole({ game }: { game: GameDetail }) {
                     }}
                   />
                 </div>
-              </div>
-            </div>
-            <div className="block">
-              <h3>Result</h3>
-              <div className="result-grid">
-                {RESULT_BUTTONS.map((b) => (
-                  <button key={b.result} type="button" className={b.cls} onClick={() => submitResult(b.result)} disabled={post.isPending} aria-keyshortcuts={b.key}>
-                    {b.text}
-                  </button>
-                ))}
-              </div>
-              <div className="row" style={{ marginTop: 10 }}>
-                {st && st.strikes === 2 && (
-                  <button type="button" className="btn small" onClick={() => submitResult("swinging_strike", "strikeout_reached")}>
-                    Dropped third strike, batter safe
-                  </button>
-                )}
-                <button type="button" className="btn small" onClick={() => post.mutate({ kind: "pa_result", outcome: "intentional_walk", videoTimeMs: gclock.now() })}>
-                  Intentional walk
-                </button>
               </div>
             </div>
             <div className="block">
