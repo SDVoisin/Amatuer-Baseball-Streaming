@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api";
-import { BrandMark } from "../components/BrandMark";
+import { BrandBadge } from "../components/BrandMark";
 
 export function WelcomePage() {
   const { token = "" } = useParams();
@@ -42,10 +42,7 @@ export function WelcomePage() {
   return (
     <div className="login">
       <div className="art">
-        <div className="brand" style={{ fontSize: 26 }}>
-          <BrandMark />
-          Diamond Insights
-        </div>
+        <BrandBadge />
         <div>
           <h1>{invite ? "Welcome to the league's video." : "Choose a new password."}</h1>
           <p>Game video, pitch-by-pitch logs and player profiles for the league.</p>

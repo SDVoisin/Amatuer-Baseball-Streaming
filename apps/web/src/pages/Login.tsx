@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api";
-import { BrandMark } from "../components/BrandMark";
+import { BrandBadge } from "../components/BrandMark";
 
 export function LoginPage() {
   const [email, setEmail] = useState("");
@@ -30,10 +30,7 @@ export function LoginPage() {
   return (
     <div className="login">
       <div className="art">
-        <div className="brand" style={{ fontSize: 26 }}>
-          <BrandMark />
-          Diamond Insights
-        </div>
+        <BrandBadge />
         <div>
           <h1>
             <span style={{ whiteSpace: "nowrap" }}>Every at-bat,</span> <span style={{ whiteSpace: "nowrap" }}>on tape.</span>

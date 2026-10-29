@@ -1,9 +1,12 @@
-/** The Diamond Insights mark: an orange diamond outline around a home-plate dot. */
+import badge from "../assets/badge.webp";
+import monogram from "../assets/monogram.png";
+
+/** The "Di" monogram, on its white tile, for the header next to the name. */
 export function BrandMark() {
-  return (
-    <svg viewBox="0 0 34 34" aria-hidden="true">
-      <rect x="7" y="7" width="20" height="20" transform="rotate(45 17 17)" fill="none" stroke="#E0773A" strokeWidth="2.5" />
-      <circle cx="17" cy="17" r="3" fill="currentColor" />
-    </svg>
-  );
+  return <img className="brand-mark" src={monogram} alt="" width={34} height={34} />;
+}
+
+/** The full Diamond Insights Baseball Scouting badge. White and red: for the green board only. */
+export function BrandBadge() {
+  return <img className="brand-badge" src={badge} alt="Diamond Insights Baseball Scouting" width={380} height={240} />;
 }

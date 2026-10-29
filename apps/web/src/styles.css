@@ -159,10 +159,18 @@ a {
 .brand:hover {
   color: var(--on-board);
 }
-.brand svg {
-  width: 30px;
-  height: 30px;
+.brand-mark {
+  width: 34px;
+  height: 34px;
   flex: none;
+  background: #ffffff;
+  border-radius: 7px;
+  padding: 2px;
+}
+.brand-badge {
+  display: block;
+  width: min(380px, 100%);
+  height: auto;
 }
 .topbar nav {
   display: flex;
@@ -1023,6 +1031,10 @@ dialog .dlg-foot {
 @media (max-width: 800px) {
   .login {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .login .art .brand-badge {
+    width: min(260px, 70%);
+    margin-bottom: var(--s5);
   }
   .login .art {
     padding: var(--s5);
