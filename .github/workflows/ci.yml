@@ -95,14 +95,16 @@ jobs:
             -d '{"email":"admin@example.com","password":"ci-password-123"}' https://localhost/api/auth/login | grep -q '"CI Admin"'
           curl -fsSk -b jar https://localhost/api/auth/me | grep -q '"admin"'
       - name: Video folder, backups, swap and logs
+        # .env is root-only (it holds the secrets), so compose runs with sudo, as on a server.
         run: |
+          set -x
           sudo grep -q '^MEDIA_DIR=/srv/ci-media$' .env
-          docker compose exec -T api sh -c 'touch /data/write-test && rm /data/write-test'
-          docker compose exec -T worker sh -c 'touch /data/write-test && rm /data/write-test'
+          sudo docker compose exec -T api sh -c 'touch /data/write-test && rm /data/write-test'
+          sudo docker compose exec -T worker sh -c 'touch /data/write-test && rm /data/write-test'
           test -f /etc/cron.d/diamond-insights-backup
           sudo deploy/backup.sh
           sudo sh -c 'ls /srv/diamond-backups/diamond-*.sql.gz' && sudo sh -c 'gunzip -c /srv/diamond-backups/diamond-*.sql.gz | grep -q "CREATE TABLE public.users"'
-          test "$(docker inspect --format '{{.HostConfig.LogConfig.Config.max-size}}' "$(docker compose ps -q api)")" = "10m"
+          test "$(docker inspect --format '{{.HostConfig.LogConfig.Config.max-size}}' "$(sudo docker compose ps -q api)")" = "10m"
       - name: Run again, as an update
         run: |
           sudo deploy/install.sh localhost admin@example.com "CI Admin" "CI League" | tee update.txt
@@ -110,4 +112,4 @@ jobs:
           curl -fsSk -b jar https://localhost/api/auth/me | grep -q '"admin"'
       - name: Logs on failure
         if: failure()
-        run: docker compose --profile full --profile https logs --tail 80
+        run: sudo docker compose --profile full --profile https logs --tail 80
