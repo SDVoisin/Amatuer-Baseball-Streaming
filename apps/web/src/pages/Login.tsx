@@ -36,7 +36,7 @@ export function LoginPage() {
         </div>
         <div>
           <h1>
-            Every <span style={{ whiteSpace: "nowrap" }}>at-bat</span>, on tape.
+            <span style={{ whiteSpace: "nowrap" }}>Every at-bat,</span> <span style={{ whiteSpace: "nowrap" }}>on tape.</span>
           </h1>
           <p>Game video, pitch-by-pitch logs and player profiles for the league. Sign in with the account your league admin set up.</p>
         </div>

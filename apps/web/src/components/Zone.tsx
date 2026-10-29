@@ -45,21 +45,21 @@ export function StrikeZone({
       role={onChange ? "button" : "img"}
       aria-label={onChange ? "Tap where the pitch crossed the plate" : "Pitch locations"}
     >
-      <rect x="0" y="0" width={ZW} height={ZH} fill="#eef2ef" rx="4" />
-      <rect x={zx0} y={zy0} width={zw} height={zh} fill="#fff" stroke="#18211c" strokeWidth="2" />
+      <rect x="0" y="0" width={ZW} height={ZH} fill="#efeadf" rx="4" />
+      <rect x={zx0} y={zy0} width={zw} height={zh} fill="#fff" stroke="#1a2420" strokeWidth="2" />
       {[1, 2].map((i) => (
-        <g key={i} stroke="#b7c3bb" strokeWidth="1">
+        <g key={i} stroke="#cfc6b2" strokeWidth="1">
           <line x1={zx0 + (zw * i) / 3} x2={zx0 + (zw * i) / 3} y1={zy0} y2={zy1} />
           <line y1={zy0 + (zh * i) / 3} y2={zy0 + (zh * i) / 3} x1={zx0} x2={zx1} />
         </g>
       ))}
       {/* home plate, for orientation */}
-      <path d={`M${zx0} ${ZH - 18} h${zw} l-8 8 h${-(zw - 16)} z`} fill="#d6ddd8" />
+      <path d={`M${zx0} ${ZH - 18} h${zw} l-8 8 h${-(zw - 16)} z`} fill="#d9d3c5" />
       {dots.map((d, i) => {
         const [px, py] = toPx(d.x, d.y);
         return (
           <g key={i}>
-            <circle cx={px} cy={py} r="9" fill={d.color ?? "#4c5a52"} opacity="0.85" />
+            <circle cx={px} cy={py} r="9" fill={d.color ?? "#44524b"} opacity="0.85" />
             {d.label && (
               <text x={px} y={py + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="#fff">
                 {d.label}
@@ -126,9 +126,9 @@ export function SprayField({
       role={onChange ? "button" : "img"}
       aria-label={onChange ? "Tap where the ball went" : "Spray chart"}
     >
-      <path d={`M${HX} ${HY} L${lx} ${ly} A${fence * FT} ${fence * FT} 0 0 1 ${rx} ${ry} Z`} fill="#dfe9e2" stroke="#b7c3bb" />
-      <path d={`M${HX} ${HY} L${ix0} ${iy0} A${150 * FT} ${150 * FT} 0 0 1 ${ix1} ${iy1} Z`} fill="#eadfd0" />
-      <path d={`M${HX} ${HY} L${b1x} ${b1y} L${b2x} ${b2y} L${b3x} ${b3y} Z`} fill="#dfe9e2" stroke="#fff" strokeWidth="2" />
+      <path d={`M${HX} ${HY} L${lx} ${ly} A${fence * FT} ${fence * FT} 0 0 1 ${rx} ${ry} Z`} fill="#dce5d6" stroke="#cfc6b2" />
+      <path d={`M${HX} ${HY} L${ix0} ${iy0} A${150 * FT} ${150 * FT} 0 0 1 ${ix1} ${iy1} Z`} fill="#e9dcc6" />
+      <path d={`M${HX} ${HY} L${b1x} ${b1y} L${b2x} ${b2y} L${b3x} ${b3y} Z`} fill="#dce5d6" stroke="#fff" strokeWidth="2" />
       {dots.map((d, i) => {
         const [px, py] = sprayToPx(d.angle, d.ft);
         return (

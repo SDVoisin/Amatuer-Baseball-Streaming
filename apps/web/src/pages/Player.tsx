@@ -102,7 +102,7 @@ function Overview({ d }: { d: Profile }) {
   const pt = d.pitching;
   return (
     <>
-      {!b && !pt && <div className="empty">No game stats yet. They appear once this player's games are tagged.</div>}
+      {!b && !pt && <div className="empty" style={{ marginBottom: "var(--s5)" }}>No game stats yet. They appear once this player's games are tagged.</div>}
       {b && (
         <section className="section">
           <h2>Hitting</h2>
@@ -383,7 +383,7 @@ function Charts({ playerId }: { playerId: string }) {
           dots={spray.map((s) => ({
             angle: s.angle,
             ft: s.distanceFt,
-            color: (s.outcome && HIT_COLOR[s.outcome]) || "#9aa79f",
+            color: (s.outcome && HIT_COLOR[s.outcome]) || "#a39b8a",
             title: `${label(s.outcome) || "Out"}${s.battedBallType ? `, ${label(s.battedBallType)}` : ""}`,
           }))}
         />
@@ -395,7 +395,7 @@ function Charts({ playerId }: { playerId: string }) {
             </span>
           ))}
           <span>
-            <i style={{ background: "#9aa79f" }} />
+            <i style={{ background: "#a39b8a" }} />
             Out
           </span>
         </div>
@@ -441,9 +441,9 @@ function Sparkline({ points, unit }: { points: { date: string; value: number }[]
   const y = (v: number) => h - 14 - ((v - lo) / Math.max(1e-9, hi - lo)) * (h - 28);
   return (
     <svg width={w} height={h} role="img" aria-label={`From ${vals[0]} to ${vals.at(-1)} ${unit}`} className="chart-svg">
-      <polyline fill="none" stroke="#173a2c" strokeWidth="2" points={points.map((p) => `${x(p.date)},${y(p.value)}`).join(" ")} />
+      <polyline fill="none" stroke="#14301f" strokeWidth="2" points={points.map((p) => `${x(p.date)},${y(p.value)}`).join(" ")} />
       {points.map((p) => (
-        <circle key={p.date} cx={x(p.date)} cy={y(p.value)} r="3.5" fill="#173a2c" />
+        <circle key={p.date} cx={x(p.date)} cy={y(p.value)} r="3.5" fill="#14301f" />
       ))}
     </svg>
   );

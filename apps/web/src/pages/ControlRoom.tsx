@@ -483,7 +483,7 @@ function RecordingSettings({ gameId, cr }: { gameId: string; cr: ControlRoom }) 
               Add other
             </button>
           </div>
-          <div className="notice" style={{ marginBottom: 0, ...(measured !== null && measured < recommended ? {} : { borderLeftColor: "var(--ball)", background: "#eef8f1" }) }}>
+          <div className="notice" style={{ marginBottom: 0, ...(measured !== null && measured < recommended ? {} : { borderLeftColor: "var(--ball)", background: "#edf5ee" }) }}>
             This setup needs about <b>{(required / 1000).toFixed(1)} Mbps</b> of upload; plan for <b>{(recommended / 1000).toFixed(1)} Mbps</b> to be safe.
             {measured !== null && (
               <>
