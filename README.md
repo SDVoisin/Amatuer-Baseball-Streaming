@@ -188,8 +188,10 @@ CI runs both on every push (`.github/workflows/ci.yml`).
 
 **Quickest route:** on a fresh Ubuntu server, point your domain's DNS at it, copy this repo over,
 and run `sudo deploy/install.sh diamondinsightsnetwork.com you@example.com "Your Name" "Your League"`.
-It installs Docker, writes `.env` with new secrets, starts everything behind https (Caddy, with
-a Let's Encrypt certificate) and prints the first admin's welcome link. Run it again to update.
+It installs Docker, writes `.env` with new secrets, keeps video on an attached storage disk if it
+finds one (`/mnt/volume_*`, or pass a folder as a 5th argument), starts everything behind https
+(Caddy, with a Let's Encrypt certificate) and prints the first admin's welcome link. Run it again
+to update: it pulls the latest code and restarts.
 The steps below are the same thing by hand.
 
 One Docker image runs the API, which also serves the built web app. The same image runs a second
@@ -245,6 +247,8 @@ time as the video worker. Database migrations run each time the API starts.
 | `RUN_WORKER` | on | `false` on the API when a separate worker runs (as in `docker-compose.yml`) |
 | `KEEP_ORIGINALS` | `true` | `false` deletes each upload's original once its 720p copy is made |
 | `API_BIND` | `127.0.0.1` | Compose only: the address port 4000 is published on |
+| `MEDIA_DIR` | a Docker volume | Compose only: a folder (owned by uid 1000) to keep video in, e.g. on a storage disk |
+| `DOMAIN` | | Compose `https` profile only: the domain Caddy serves and gets a certificate for |
 
 **Storage.** Plan for about 1.3 GB per hour of video for the 720p playback copy, plus about
 5 GB per hour for camcorder originals if you keep them (AVCHD at 1080p, measured on a real

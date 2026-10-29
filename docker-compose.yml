@@ -44,7 +44,8 @@ services:
     ports:
       - "${API_BIND:-127.0.0.1}:4000:4000"
     volumes:
-      - media:/data
+      # MEDIA_DIR (a folder on a storage disk, owned by uid 1000) or the "media" Docker volume.
+      - ${MEDIA_DIR:-media}:/data
 
   worker:
     profiles: ["full"]
@@ -56,7 +57,7 @@ services:
       disable: true
     environment: *app-env
     volumes:
-      - media:/data
+      - ${MEDIA_DIR:-media}:/data
 
   https:
     profiles: ["https"]

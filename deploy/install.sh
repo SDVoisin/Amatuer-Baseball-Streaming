@@ -6,13 +6,23 @@
 #   2. Copy this repo to the server (git clone, or scp the folder), cd into it, and run:
 #        sudo deploy/install.sh diamondinsightsnetwork.com you@example.com "Your Name" "Your League"
 #
-# Safe to run again: it keeps the existing .env (and so everyone's sign-ins) and just updates.
+# Video is kept on an attached storage disk when there is one: give its folder as a 5th argument,
+# or it finds a DigitalOcean volume mounted under /mnt/volume_*. Otherwise it's kept on the main disk.
+#
+# Run it again to update: it pulls the latest code, keeps .env (and so everyone's sign-ins) and
+# restarts with the new version.
 set -euo pipefail
 DOMAIN=${1:?Usage: deploy/install.sh <domain> <admin email> "<admin name>" "<league name>"}
 EMAIL=${2:?admin email}
 NAME=${3:?admin name}
 LEAGUE=${4:?league name}
+MEDIA=${5:-}
 cd "$(dirname "$0")/.."
+
+if [ -f .env ] && [ -d .git ]; then
+  echo "Updating the code…"
+  git pull --ff-only
+fi
 
 if ! command -v docker >/dev/null; then
   echo "Installing Docker…"
@@ -30,9 +40,20 @@ TRUST_PROXY=true
 KEEP_ORIGINALS=true
 ENV
   chmod 600 .env
+
+  if [ -z "$MEDIA" ]; then
+    vols=(/mnt/volume_*)
+    if [ ${#vols[@]} -eq 1 ] && [ -d "${vols[0]}" ]; then MEDIA="${vols[0]}/diamond-media"; fi
+  fi
+  if [ -n "$MEDIA" ]; then
+    mkdir -p "$MEDIA"
+    chown 1000:1000 "$MEDIA"   # the app runs as the image's "node" user
+    echo "MEDIA_DIR=$MEDIA" >> .env
+    echo "Video will be kept in $MEDIA"
+  fi
 fi
 
-ip=$(curl -fsS https://api.ipify.org || true)
+ip=$(curl -fs https://api.ipify.org || true)
 resolved=$(getent ahostsv4 "$DOMAIN" | awk '{print $1; exit}' || true)
 if [ -n "$ip" ] && [ "$resolved" != "$ip" ]; then
   echo "Warning: $DOMAIN points to '${resolved:-nothing}', but this server is $ip."
