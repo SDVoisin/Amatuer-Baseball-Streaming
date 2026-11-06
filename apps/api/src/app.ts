@@ -18,6 +18,7 @@ import { gameRoutes } from "./routes/games.js";
 import { leagueRoutes } from "./routes/league.js";
 import { logRoutes } from "./routes/log.js";
 import { mediaRoutes } from "./routes/media.js";
+import { developmentRoutes } from "./routes/development.js";
 import { playerRoutes } from "./routes/players.js";
 import { playlistRoutes } from "./routes/playlists.js";
 import { shareRoutes } from "./routes/share.js";
@@ -129,6 +130,7 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
   await app.register(shareRoutes);
   await app.register(fieldRoutes);
   await app.register(liveRoutes);
+  await app.register(developmentRoutes);
   await app.register(mediaRoutes);
 
   // Production: serve the built web app, with client-side routes falling back to index.html.

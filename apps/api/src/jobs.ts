@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import type { Db } from "./db/client.js";
 import { schema as s } from "./db/client.js";
 
-export type JobType = "transcode_asset" | "render";
+export type JobType = "transcode_asset" | "transcode_dev_video" | "render";
 
 export async function enqueue(db: Db, type: JobType, payload: Record<string, unknown>) {
   const [job] = await db.insert(s.jobs).values({ type, payload }).returning({ id: s.jobs.id });

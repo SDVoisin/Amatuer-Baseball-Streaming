@@ -447,3 +447,91 @@ describe("accounts", () => {
     resetSignInThrottle();
   });
 });
+
+describe("player development", () => {
+  it("records a testing event, shows each player's previous result, and refuses typos", async () => {
+    const coach = await login("coach@example.com");
+    const roster = (await app.inject({ method: "GET", url: "/api/dev/roster", headers: coach })).json();
+    expect(roster.players.length).toBeGreaterThanOrEqual(2);
+    const [a, b] = roster.players as { id: string }[];
+
+    const nov = (await app.inject({ method: "POST", url: "/api/test-events", headers: coach, payload: { name: "November testing", date: "2025-11-15", kind: "testing" } })).json().event;
+    expect(nov.metrics).toContain("pro_agility_s");
+    const put = (id: string, cells: unknown[]) => app.inject({ method: "PUT", url: `/api/test-events/${id}/results`, headers: coach, payload: { cells } });
+    expect((await put(nov.id, [{ playerId: a!.id, metric: "pro_agility_s", value: 4.6 }, { playerId: b!.id, metric: "pro_agility_s", value: 4.4 }])).json().saved).toBe(2);
+
+    const feb = (await app.inject({ method: "POST", url: "/api/test-events", headers: coach, payload: { name: "February testing", date: "2026-02-15", kind: "testing" } })).json().event;
+    await put(feb.id, [{ playerId: a!.id, metric: "pro_agility_s", value: 4.3 }]);
+    // Entering the same cell again updates it; a blank clears it; a new measurement adds a column.
+    await put(feb.id, [{ playerId: a!.id, metric: "pro_agility_s", value: 4.35 }, { playerId: a!.id, metric: "exit_velo_mph", value: 91 }]);
+    const typo = await put(feb.id, [{ playerId: a!.id, metric: "mb_toss_ft", value: 1610 }]);
+    expect(typo.statusCode).toBe(400);
+    expect(typo.json().error).toMatch(/Med ball toss/);
+
+    const view = (await app.inject({ method: "GET", url: `/api/test-events/${feb.id}`, headers: coach })).json();
+    expect(view.results).toHaveLength(2);
+    expect(view.event.metrics).toContain("exit_velo_mph");
+    expect(view.previous.find((p: { playerId: string }) => p.playerId === a!.id).value).toBeCloseTo(4.6);
+
+    // Pro agility: lower is better, so the 4.35 leads the 4.4 from November.
+    const leaders = (await app.inject({ method: "GET", url: "/api/metrics/pro_agility_s/leaders", headers: coach })).json();
+    expect(leaders.leaders[0].playerId).toBe(a!.id);
+    const overview = (await app.inject({ method: "GET", url: "/api/dev/overview", headers: coach })).json();
+    expect(overview.improvers.some((i: { playerId: string; metric: string }) => i.playerId === a!.id && i.metric === "pro_agility_s")).toBe(true);
+  });
+
+  it("logs lift maxes as estimated 1-rep maxes", async () => {
+    const coach = await login("coach@example.com");
+    const roster = (await app.inject({ method: "GET", url: "/api/dev/roster", headers: coach })).json();
+    const p = roster.players[0];
+    const r = await app.inject({ method: "POST", url: `/api/players/${p.id}/lifts`, headers: coach, payload: { date: "2026-01-10", lift: "trap_bar_deadlift", weight: 300, reps: 3 } });
+    expect(r.json().entry.value).toBe(330);
+    const sres = await app.inject({ method: "GET", url: "/api/strength", headers: coach });
+    expect(sres.statusCode, sres.body).toBe(200);
+    const strength = sres.json();
+    expect(strength.latest.find((x: { playerId: string; metric: string }) => x.playerId === p.id && x.metric === "lift_trap_bar_deadlift").value).toBe(330);
+  });
+
+  it("stores TrackMan sessions with their report, and keeps development data from players", async () => {
+    const coach = await login("coach@example.com");
+    const roster = (await app.inject({ method: "GET", url: "/api/dev/roster", headers: coach })).json();
+    const p = roster.players[1];
+    const made = await app.inject({
+      method: "POST",
+      url: "/api/tm-sessions",
+      headers: coach,
+      payload: {
+        playerId: p.id,
+        kind: "bullpen",
+        date: "2026-01-20",
+        pitchTypes: [
+          { type: "FB", count: 20, veloAvg: 84.2, veloMax: 86.1, spinAvg: 2210, ivb: 16.5, hb: 9.1, spinAxis: "1:15" },
+          { type: "SL", veloAvg: null },
+        ],
+      },
+    });
+    expect(made.statusCode).toBe(200);
+    const session = made.json().session;
+    expect(session.pitchTypes).toHaveLength(1);
+
+    const file = await app.inject({
+      method: "POST",
+      url: `/api/tm-sessions/${session.id}/files?filename=report.png`,
+      headers: { ...coach, "content-type": "application/octet-stream" },
+      payload: Buffer.from("89504e470d0a1a0a", "hex"),
+    });
+    expect(file.statusCode).toBe(200);
+    const got = await app.inject({ method: "GET", url: file.json().file.url });
+    expect(got.statusCode).toBe(200);
+    expect(got.headers["content-type"]).toBe("image/png");
+    const exe = await app.inject({ method: "POST", url: `/api/tm-sessions/${session.id}/files?filename=x.exe`, headers: { ...coach, "content-type": "application/octet-stream" }, payload: Buffer.from("x") });
+    expect(exe.statusCode).toBe(400);
+
+    const dev = (await app.inject({ method: "GET", url: `/api/players/${p.id}/development`, headers: coach })).json();
+    expect(dev.sessions[0].files).toHaveLength(1);
+
+    const player = await login("player@example.com");
+    expect((await app.inject({ method: "GET", url: `/api/players/${p.id}/development`, headers: player })).statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: "/api/tm-sessions", headers: player })).statusCode).toBe(403);
+  });
+});

@@ -628,6 +628,28 @@ export const notes = pgTable(
 );
 
 /** Development measurements over time (bullpen velo, exit velo, 60-yd, pop time...). */
+/** A testing day, combine or bolt test: results entered for many players at once. */
+export const testEvents = pgTable(
+  "test_events",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    date: date("date").notNull(),
+    /** testing | combine | bolt | other */
+    kind: text("kind").notNull().default("testing"),
+    /** Metric keys shown as columns when entering results, in order. */
+    metrics: text("metrics").array().notNull().default(sql`'{}'::text[]`),
+    notes: text("notes"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("test_events_date").on(t.date)],
+);
+
+/**
+ * One measurement: a test result, a lift max (value = estimated 1RM, detail = the set), or a
+ * one-off number. Results entered for a test event carry its id.
+ */
 export const devMetrics = pgTable(
   "dev_metrics",
   {
@@ -640,9 +662,91 @@ export const devMetrics = pgTable(
     value: real("value").notNull(),
     unit: text("unit").notNull(),
     source: text("source"),
+    eventId: uuid("event_id").references(() => testEvents.id, { onDelete: "cascade" }),
+    /** Lifts: { weight, reps }. */
+    detail: jsonb("detail").$type<{ weight?: number; reps?: number; note?: string }>(),
+    enteredBy: uuid("entered_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("dev_metrics_player").on(t.playerId, t.metric, t.measuredOn)],
+  (t) => [
+    index("dev_metrics_player").on(t.playerId, t.metric, t.measuredOn),
+    index("dev_metrics_metric").on(t.metric, t.measuredOn),
+    uniqueIndex("dev_metrics_event_cell").on(t.eventId, t.playerId, t.metric),
+  ],
+);
+
+/** A TrackMan bullpen or hitting session, typed in from the TrackMan report. */
+export const tmSessions = pgTable(
+  "tm_sessions",
+  {
+    id: id(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    /** bullpen | hitting */
+    kind: text("kind").notNull(),
+    date: date("date").notNull(),
+    title: text("title"),
+    /** Bullpens: one row per pitch type. */
+    pitchTypes: jsonb("pitch_types").$type<Record<string, unknown>[]>().notNull().default(sql`'[]'::jsonb`),
+    /** Hitting: the session summary. */
+    hitting: jsonb("hitting").$type<Record<string, unknown>>(),
+    notes: text("notes"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tm_sessions_player").on(t.playerId, t.date), index("tm_sessions_date").on(t.date)],
+);
+
+/** Files attached to development records: TrackMan report screenshots and PDFs. */
+export const devFiles = pgTable(
+  "dev_files",
+  {
+    id: id(),
+    /** tm_session */
+    ownerType: text("owner_type").notNull(),
+    ownerId: uuid("owner_id").notNull(),
+    filename: text("filename").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("dev_files_owner").on(t.ownerType, t.ownerId)],
+);
+
+/**
+ * A development video on a player's profile (bullpen, swing, lift). Stored and streamed like a
+ * game file (assets/<id>/…), but belongs to a player rather than a game.
+ */
+export const devVideos = pgTable(
+  "dev_videos",
+  {
+    id: id(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    /** pitching | hitting | fielding | catching | strength | other */
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    recordedOn: date("recorded_on").notNull(),
+    notes: text("notes"),
+    tmSessionId: uuid("tm_session_id").references(() => tmSessions.id, { onDelete: "set null" }),
+    /** uploading | uploaded | processing | ready | failed */
+    status: text("status").notNull().default("uploading"),
+    originalFilename: text("original_filename").notNull(),
+    sizeBytes: doublePrecision("size_bytes").notNull(),
+    receivedBytes: doublePrecision("received_bytes").notNull().default(0),
+    durationMs: integer("duration_ms"),
+    width: integer("width"),
+    height: integer("height"),
+    hasAudio: boolean("has_audio"),
+    spriteCount: integer("sprite_count"),
+    error: text("error"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("dev_videos_player").on(t.playerId, t.recordedOn)],
 );
 
 /** Rendered MP4 outputs (downloads, recruiting reels). */

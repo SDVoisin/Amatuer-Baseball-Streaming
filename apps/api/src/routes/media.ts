@@ -16,10 +16,16 @@ import { signMediaToken, verifyMediaToken } from "../auth.js";
 import { schema as s } from "../db/client.js";
 import { clipPlaylist, multiFilePlaylist, parseMultiSpec } from "../video/playback.js";
 import { paths, safeJoin } from "../video/storage.js";
+import { devFilePath } from "./development.js";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
 const TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".heic": "image/heic",
+  ".pdf": "application/pdf",
   ".m3u8": "application/vnd.apple.mpegurl",
   ".ts": "video/mp2t",
   ".jpg": "image/jpeg",
@@ -112,6 +118,16 @@ export async function mediaRoutes(app: FastifyInstance) {
     }
     reply.header("Content-Type", TYPES[".m3u8"]).header("Cache-Control", "private, max-age=3600");
     return multiFilePlaylist(pieces);
+  });
+
+  /** A file attached to a development record (TrackMan report screenshot or PDF). */
+  app.get<{ Params: { token: string; id: string } }>("/media/:token/file/:id", async (req, reply) => {
+    const { token, id } = req.params;
+    if (!UUID.test(id) || !verifyMediaToken(token, `file:${id}`)) return reply.status(403).send({ error: "Link expired" });
+    const [f] = await db.select().from(s.devFiles).where(eq(s.devFiles.id, id));
+    if (!f) return reply.status(404).send({ error: "Not found" });
+    reply.header("Content-Disposition", `inline; filename="${f.filename.replace(/[^\w. -]/g, "_")}"`);
+    return sendFile(reply, devFilePath(f.id, f.filename), req.headers.range);
   });
 
   app.get<{ Params: { token: string; file: string } }>("/media/:token/snap/:file", async (req, reply) => {

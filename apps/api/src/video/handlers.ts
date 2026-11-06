@@ -44,6 +44,31 @@ export const transcodeAsset: JobHandler = async (db, payload) => {
   }
 };
 
+/** A player's development video: same processing as a game file, kept under assets/<id>. */
+export const transcodeDevVideo: JobHandler = async (db, payload) => {
+  const videoId = String(payload.videoId);
+  const [v] = await db.select().from(s.devVideos).where(eq(s.devVideos.id, videoId));
+  if (!v) return;
+  const master = paths.master(v.id, v.originalFilename);
+  try {
+    await db.update(s.devVideos).set({ status: "processing", error: null }).where(eq(s.devVideos.id, videoId));
+    const info = await probe(master);
+    await transcodeToHls(master, paths.hlsDir(videoId), { hasAudio: info.hasAudio });
+    const spriteCount = await makeSprites(master, paths.spritesDir(videoId));
+    await db
+      .update(s.devVideos)
+      .set({ status: "ready", durationMs: info.durationMs, width: info.width, height: info.height, hasAudio: info.hasAudio, spriteCount })
+      .where(eq(s.devVideos.id, videoId));
+    if (!config.keepOriginals) await fs.rm(master, { force: true });
+  } catch (err) {
+    await db
+      .update(s.devVideos)
+      .set({ status: "failed", error: err instanceof Error ? err.message.slice(0, 2000) : String(err) })
+      .where(eq(s.devVideos.id, videoId));
+    throw err;
+  }
+};
+
 /** A local playlist of an asset's segments first..last, for rendering from its HLS copy. */
 function hlsPlaylist(assetId: string, durations: number[], first: number, last: number): string {
   const segs = durations.slice(first, last + 1);
@@ -153,4 +178,4 @@ export const renderJob: JobHandler = async (db, payload) => {
   }
 };
 
-export const jobHandlers = { transcode_asset: transcodeAsset, render: renderJob };
+export const jobHandlers = { transcode_asset: transcodeAsset, transcode_dev_video: transcodeDevVideo, render: renderJob };
