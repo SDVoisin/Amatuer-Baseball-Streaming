@@ -31,3 +31,27 @@ describe("pasted rosters", () => {
     expect(rows[1]).toMatchObject({ firstName: "Tiago", lastName: "#22" });
   });
 });
+
+describe("spreadsheet rosters", () => {
+  it("reads a header row with team, measurements, hometown and school", async () => {
+    const { parseRosterSheet, parseHeight } = await import("./roster.js");
+    const text = ["Team\t#\tPlayer\tPos\tHT\tWT\tBats\tThrows\tHometown\tGrad Year\tHigh School", "18U Roster\t2\tAshton Gaulton\tINF\t6ft2\t165\tL\tR\tMooretown, ON\t2025/26\tSt Patricks", "17U Roster\t3\tMason Vandenberg\tINF/RHP\t6ft4\t220.0\tR\tR\tStrathroy\t2026/27\tHoly Cross", "13U\tOO\tTalan Ward\t\t\t\tL\tL\tSt. Marys, ON\t\t"].join("\n");
+    const r = parseRosterSheet(text)!;
+    expect(r.rows).toHaveLength(3);
+    expect(r.rows[0]).toMatchObject({ team: "18U Roster", jerseyNumber: "2", firstName: "Ashton", lastName: "Gaulton", heightIn: 74, weightLb: 165, bats: "L", throws: "R", gradYear: 2025, hometown: "Mooretown, ON", school: "St Patricks" });
+    expect(r.rows[1]).toMatchObject({ positions: ["INF", "RHP"], primaryPosition: "SS", weightLb: 220 });
+    expect(r.rows[2]).toMatchObject({ jerseyNumber: "OO", heightIn: null });
+    expect(parseRosterSheet("12 Holden Dietrich CF")).toBeNull();
+    expect(parseHeight("5,10")).toBe(70);
+    expect(parseHeight("5 foot 11")).toBe(71);
+    expect(parseHeight("6 foot")).toBe(72);
+  });
+});
+
+describe("pasted spreadsheets", () => {
+  it("reads quoted CSV fields", async () => {
+    const { splitDelimited, parseRosterSheet } = await import("./roster.js");
+    expect(splitDelimited('Player,Hometown\n"Ashton Gaulton","Mooretown, ON"\nMed,"16\'10"""')).toEqual([["Player", "Hometown"], ["Ashton Gaulton", "Mooretown, ON"], ["Med", "16'10\""]]);
+    expect(parseRosterSheet('Team,Player,Hometown\n18U,Ashton Gaulton,"Mooretown, ON"')!.rows[0]!.hometown).toBe("Mooretown, ON");
+  });
+});

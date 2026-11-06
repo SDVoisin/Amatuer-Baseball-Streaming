@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, NavLink, Route, Routes, useNavigate, useParams } from "react-router";
+import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router";
+import { DevVideos, PlayerTesting, PlayerTrackman } from "./PlayerDev";
 import { type Clip, type PlaylistT, type Profile, api, qs } from "../api";
 import { ClipPlaylist } from "../components/ClipPlaylist";
 import { Dialog } from "../components/Dialog";
@@ -10,6 +11,7 @@ import { useSession } from "../session";
 
 export function PlayerPage() {
   const { id = "" } = useParams();
+  const { can } = useSession();
   const q = useQuery({ queryKey: ["profile", id], queryFn: () => api<Profile>(`/api/players/${id}/profile`) });
   if (q.error) return <main className="page"><p className="error-text">{(q.error as Error).message}</p></main>;
   if (!q.data) return <main className="page"><p className="muted">Loading profile…</p></main>;
@@ -54,18 +56,21 @@ export function PlayerPage() {
       </div>
       <nav className="tabs" aria-label="Profile sections">
         <NavLink end to={`/players/${id}`}>Overview</NavLink>
+        {can.coach && <NavLink to={`/players/${id}/testing`}>Testing & strength</NavLink>}
+        {can.coach && <NavLink to={`/players/${id}/trackman`}>TrackMan</NavLink>}
         <NavLink to={`/players/${id}/video`}>Video</NavLink>
         <NavLink to={`/players/${id}/games`}>Game log</NavLink>
-        <NavLink to={`/players/${id}/charts`}>Charts</NavLink>
-        <NavLink to={`/players/${id}/development`}>Development</NavLink>
+        <NavLink to={`/players/${id}/charts`}>Game charts</NavLink>
         <NavLink to={`/players/${id}/reels`}>Reels</NavLink>
       </nav>
       <Routes>
         <Route index element={<Overview d={d} />} />
+        {can.coach && <Route path="testing" element={<PlayerTesting playerId={id} />} />}
+        {can.coach && <Route path="trackman" element={<PlayerTrackman playerId={id} />} />}
+        <Route path="development" element={<Navigate to={`/players/${id}/testing`} replace />} />
         <Route path="video" element={<VideoTab playerId={id} isPitcher={isPitcher} hasBatting={Boolean(d.batting)} />} />
         <Route path="games" element={<GameLog d={d} />} />
         <Route path="charts" element={<Charts playerId={id} />} />
-        <Route path="development" element={<Development d={d} />} />
         <Route path="reels" element={<Reels playerId={id} d={d} />} />
       </Routes>
     </main>
@@ -227,14 +232,19 @@ function Overview({ d }: { d: Profile }) {
 }
 
 function VideoTab({ playerId, isPitcher, hasBatting }: { playerId: string; isPitcher: boolean; hasBatting: boolean }) {
-  const [mode, setMode] = useState<"batting" | "pitching" | "defense">(hasBatting || !isPitcher ? "batting" : "pitching");
+  const { can } = useSession();
+  const [mode, setMode] = useState<"batting" | "pitching" | "defense" | "development">(hasBatting || !isPitcher ? "batting" : "pitching");
   const params: Record<string, string> =
     mode === "batting"
       ? { batterId: playerId, kind: "plate_appearance" }
       : mode === "pitching"
         ? { pitcherId: playerId, kind: "plate_appearance" }
         : { playerId, kind: "defense" };
-  const q = useQuery({ queryKey: ["clips", "player", playerId, mode], queryFn: () => api<{ clips: Clip[]; total: number }>(`/api/clips${qs({ ...params, limit: 500 })}`) });
+  const q = useQuery({
+    queryKey: ["clips", "player", playerId, mode],
+    queryFn: () => api<{ clips: Clip[]; total: number }>(`/api/clips${qs({ ...params, limit: 500 })}`),
+    enabled: mode !== "development",
+  });
   return (
     <>
       <div className="chip-row" style={{ marginBottom: 16 }} role="group" aria-label="Which clips">
@@ -249,11 +259,24 @@ function VideoTab({ playerId, isPitcher, hasBatting }: { playerId: string; isPit
         <button type="button" className="chip" aria-pressed={mode === "defense"} onClick={() => setMode("defense")}>
           In the field
         </button>
-        <Link className="btn small" to={`/clips?${new URLSearchParams(params)}`} style={{ marginLeft: "auto" }}>
-          Filter in video search
-        </Link>
+        {can.coach && (
+          <button type="button" className="chip" aria-pressed={mode === "development"} onClick={() => setMode("development")}>
+            Development
+          </button>
+        )}
+        {mode !== "development" && (
+          <Link className="btn small" to={`/clips?${new URLSearchParams(params)}`} style={{ marginLeft: "auto" }}>
+            Filter in video search
+          </Link>
+        )}
       </div>
-      {q.isLoading ? <p className="muted">Loading clips…</p> : <ClipPlaylist clips={q.data?.clips ?? []} emptyText="No clips yet." />}
+      {mode === "development" ? (
+        <DevVideos playerId={playerId} />
+      ) : q.isLoading ? (
+        <p className="muted">Loading clips…</p>
+      ) : (
+        <ClipPlaylist clips={q.data?.clips ?? []} emptyText="No clips yet." />
+      )}
     </>
   );
 }
@@ -425,132 +448,6 @@ function Charts({ playerId }: { playerId: string }) {
         </section>
       )}
     </div>
-  );
-}
-
-function Sparkline({ points, unit }: { points: { date: string; value: number }[]; unit: string }) {
-  if (points.length < 2) return null;
-  const w = 260;
-  const h = 70;
-  const vals = points.map((p) => p.value);
-  const lo = Math.min(...vals);
-  const hi = Math.max(...vals);
-  const t0 = Date.parse(points[0]!.date);
-  const t1 = Date.parse(points.at(-1)!.date);
-  const x = (d: string) => 8 + ((Date.parse(d) - t0) / Math.max(1, t1 - t0)) * (w - 16);
-  const y = (v: number) => h - 14 - ((v - lo) / Math.max(1e-9, hi - lo)) * (h - 28);
-  return (
-    <svg width={w} height={h} role="img" aria-label={`From ${vals[0]} to ${vals.at(-1)} ${unit}`} className="chart-svg">
-      <polyline fill="none" stroke="#14223f" strokeWidth="2" points={points.map((p) => `${x(p.date)},${y(p.value)}`).join(" ")} />
-      {points.map((p) => (
-        <circle key={p.date} cx={x(p.date)} cy={y(p.value)} r="3.5" fill="#14223f" />
-      ))}
-    </svg>
-  );
-}
-
-function Development({ d }: { d: Profile }) {
-  const { can, toast } = useSession();
-  const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ metric: "Exit velocity", value: "", unit: "mph", measuredOn: new Date().toISOString().slice(0, 10), source: "" });
-  const add = useMutation({
-    mutationFn: () => api(`/api/players/${d.player.id}/metrics`, { body: { ...form, value: Number(form.value), source: form.source || null } }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["profile", d.player.id] });
-      setOpen(false);
-      toast("Measurement added");
-    },
-    onError: (e) => toast((e as Error).message, true),
-  });
-  const groups = new Map<string, Profile["metrics"]>();
-  for (const m of d.metrics) groups.set(m.metric, [...(groups.get(m.metric) ?? []), m]);
-  return (
-    <>
-      <div className="page-head" style={{ marginBottom: 12 }}>
-        <p className="muted" style={{ margin: 0 }}>Measurements taken at practices and showcases.</p>
-        {can.coach && (
-          <div className="actions">
-            <button className="btn primary" type="button" onClick={() => setOpen(true)}>
-              Add measurement
-            </button>
-          </div>
-        )}
-      </div>
-      {!groups.size && <div className="empty">No measurements yet.</div>}
-      <div className="grid-2">
-        {[...groups].map(([metric, list]) => {
-          const last = list.at(-1)!;
-          const first = list[0]!;
-          const delta = last.value - first.value;
-          return (
-            <div key={metric} className="panel">
-              <h3>{metric}</h3>
-              <div className="row" style={{ alignItems: "flex-end" }}>
-                <span className="condensed num" style={{ fontSize: 34, fontWeight: 700 }}>
-                  {last.value}
-                </span>
-                <span className="muted">{last.unit}</span>
-                {list.length > 1 && (
-                  <span className="muted">
-                    {delta >= 0 ? "+" : ""}
-                    {Number(delta.toFixed(2))} since {formatDate(first.measuredOn, { month: "short", year: "numeric" })}
-                  </span>
-                )}
-              </div>
-              <Sparkline points={list.map((m) => ({ date: m.measuredOn, value: m.value }))} unit={last.unit} />
-              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-                Last measured {formatDate(last.measuredOn, { month: "short", day: "numeric", year: "numeric" })}
-                {last.source && ` with ${last.source}`}
-              </p>
-            </div>
-          );
-        })}
-      </div>
-      <Dialog
-        open={open}
-        title="Add measurement"
-        onClose={() => setOpen(false)}
-        footer={
-          <>
-            <button className="btn" type="button" onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-            <button className="btn primary" type="button" disabled={!form.value || add.isPending} onClick={() => add.mutate()}>
-              Add measurement
-            </button>
-          </>
-        }
-      >
-        <div className="grid-2">
-          <label className="field">
-            <span>What</span>
-            <input list="metric-names" value={form.metric} onChange={(e) => setForm({ ...form, metric: e.target.value })} />
-            <datalist id="metric-names">
-              {["Exit velocity", "Bat speed", "60-yard dash", "Pop time", "Fastball velocity", "Spin rate", "Throwing velocity"].map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
-          </label>
-          <label className="field">
-            <span>Value</span>
-            <input inputMode="decimal" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value.replace(/[^\d.]/g, "") })} />
-          </label>
-          <label className="field">
-            <span>Unit</span>
-            <input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
-          </label>
-          <label className="field">
-            <span>Date</span>
-            <input type="date" value={form.measuredOn} onChange={(e) => setForm({ ...form, measuredOn: e.target.value })} />
-          </label>
-          <label className="field">
-            <span>Measured with (optional)</span>
-            <input value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} placeholder="Radar gun, laser timer…" />
-          </label>
-        </div>
-      </Dialog>
-    </>
   );
 }
 

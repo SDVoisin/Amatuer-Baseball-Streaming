@@ -344,7 +344,11 @@ export async function developmentRoutes(app: FastifyInstance) {
       if (gain <= 0 || !g[2].value) continue;
       improvers.push({ playerId, metric, from: g[2].value, to: g[1].value, gainPct: (100 * gain) / Math.abs(g[2].value), player: name.get(playerId) });
     }
-    improvers.sort((a, b) => b.gainPct - a.gainPct);
+    // The biggest gain in each measurement, so one noisy test (grip) can't fill the list.
+    const bestPerMetric = new Map<string, (typeof improvers)[number]>();
+    for (const r of improvers) if (!bestPerMetric.has(r.metric) || bestPerMetric.get(r.metric)!.gainPct < r.gainPct) bestPerMetric.set(r.metric, r);
+    improvers.length = 0;
+    improvers.push(...[...bestPerMetric.values()].sort((a, b) => b.gainPct - a.gainPct));
 
     return {
       season: roster.season,

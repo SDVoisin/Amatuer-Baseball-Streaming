@@ -4,11 +4,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { CAMERA_ANGLES } from "@diamond/shared";
-import { ApiError, type Asset, type GameDetail, api } from "../api";
+import { type Asset, type GameDetail, api } from "../api";
+import { sendChunks as sendAssetChunks } from "../upload";
 import { ANGLE_NAMES, clock } from "../format";
 import { useSession } from "../session";
 
-const CHUNK = 8 * 1024 * 1024;
 const pendingKey = (gameId: string) => `diamond.uploads.${gameId}`;
 
 type Pending = { assetId: string; name: string; size: number; angle: string; follows?: string | null };
@@ -31,32 +31,8 @@ function savePending(gameId: string, list: Pending[]) {
   }
 }
 
-async function sendChunks(assetId: string, file: File, from: number, onProgress: (bytes: number) => void) {
-  let offset = from;
-  let failures = 0;
-  while (offset < file.size) {
-    const chunk = file.slice(offset, Math.min(offset + CHUNK, file.size));
-    try {
-      const r = await api<{ receivedBytes: number }>(`/api/assets/${assetId}/upload?offset=${offset}`, {
-        method: "PUT",
-        raw: chunk,
-        headers: { "content-type": "application/octet-stream" },
-      });
-      offset = r.receivedBytes;
-      failures = 0;
-      onProgress(offset);
-    } catch (err) {
-      const m = err instanceof ApiError ? err.message.match(/Resume from byte (\d+)/) : null;
-      if (m) {
-        offset = Number(m[1]);
-        continue;
-      }
-      if (++failures > 5) throw err;
-      // Field connections drop: back off and try the same chunk again.
-      await new Promise((r) => setTimeout(r, 1000 * 2 ** failures));
-    }
-  }
-}
+const sendChunks = (assetId: string, file: File, from: number, onProgress: (bytes: number) => void) =>
+  sendAssetChunks(`/api/assets/${assetId}`, file, from, onProgress);
 
 export function GameVideoTab({ game }: { game: GameDetail }) {
   const qc = useQueryClient();

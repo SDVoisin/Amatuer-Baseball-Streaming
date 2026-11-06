@@ -1477,3 +1477,444 @@ details.settings > summary {
     flex-wrap: wrap;
   }
 }
+
+/* ─── Development ────────────────────────────────────────────── */
+
+:root {
+  --gain: #1d7a43; /* an improvement */
+  --loss: #b4261c;
+}
+.up {
+  color: var(--gain);
+}
+.down {
+  color: var(--loss);
+}
+.mono {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s4);
+}
+.grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s3);
+}
+@media (max-width: 900px) {
+  .grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Headline numbers */
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--s3);
+}
+.stat-tiles .tile {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  padding: var(--s3) var(--s4);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: inherit;
+  text-decoration: none;
+}
+a.tile:hover {
+  border-color: var(--rule-strong);
+}
+.stat-tiles .tile b {
+  font-family: var(--display);
+  font-size: 34px;
+  line-height: 1;
+}
+.stat-tiles .tile span {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* Ranked lists */
+.leader-list {
+  list-style: none;
+  counter-reset: rank;
+  margin: 0;
+  padding: 0;
+}
+.leader-list li {
+  counter-increment: rank;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  grid-template-areas: "rank name value" "rank meta value";
+  column-gap: 8px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.leader-list li::before {
+  content: counter(rank);
+  grid-area: rank;
+  font-family: var(--display);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.leader-list li > a {
+  grid-area: name;
+  font-weight: 600;
+}
+.leader-list li > span {
+  grid-area: meta;
+  font-size: 12.5px;
+}
+.leader-list li > b {
+  grid-area: value;
+  font-family: var(--display);
+  font-size: 22px;
+}
+.leader-list li > b small {
+  font-family: var(--font);
+  font-size: 12px;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.leader-list.compact li {
+  padding: 4px 0;
+}
+.leader-list.compact li > b {
+  font-size: 19px;
+}
+.activity {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.activity li {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+  flex-wrap: wrap;
+}
+.activity li > span:first-child {
+  width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Results entry grid: players down, measurements across */
+.entry-grid th small,
+.tm-grid th small {
+  display: block;
+  font-family: var(--font);
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.entry-grid tbody th {
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.entry-grid tbody th small {
+  font-weight: 400;
+}
+.entry-grid .sticky-col {
+  position: sticky;
+  left: 0;
+  background: var(--sheet);
+  z-index: 1;
+  box-shadow: 1px 0 0 var(--rule);
+}
+.entry-grid thead .sticky-col {
+  z-index: 2;
+}
+.entry-grid td {
+  padding: 3px 4px;
+  vertical-align: top;
+}
+.entry-grid td input,
+.entry-grid td select,
+.entry-grid th select {
+  width: 72px;
+  min-height: 36px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  padding: 4px 6px;
+  text-align: right;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  background: var(--sheet);
+}
+.entry-grid th select {
+  width: auto;
+  text-align: left;
+}
+.entry-grid td input:focus {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+.entry-grid td small {
+  display: block;
+  font-size: 11px;
+  text-align: right;
+  padding-right: 2px;
+}
+.entry-grid td.edited input {
+  background: #fff8e1;
+  border-color: var(--strike);
+}
+.entry-grid td.bad input,
+.field.bad input {
+  background: #fdecea;
+  border-color: var(--loss);
+  color: var(--loss);
+}
+.savebar {
+  position: sticky;
+  bottom: 0;
+  margin-top: var(--s3);
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  background: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-panel);
+  padding: var(--s2) var(--s3);
+  box-shadow: 0 -4px 14px rgba(20, 34, 63, 0.08);
+  visibility: hidden;
+}
+.savebar.show {
+  visibility: visible;
+}
+.savebar > span {
+  margin-right: auto;
+  font-weight: 600;
+}
+.metric-group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.metric-group legend {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.paste-plan {
+  font-size: 14px;
+  background: var(--sand);
+  border-radius: var(--radius-control);
+  padding: var(--s2) var(--s3);
+}
+.paste-plan p {
+  margin: 4px 0;
+}
+
+/* Player testing table */
+table.stats tr.group-row th {
+  background: var(--sand);
+  font-family: var(--display);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  padding: 4px 10px;
+}
+table.stats tr.selected td {
+  background: #eef3fb;
+}
+.testing-split {
+  align-items: start;
+}
+
+/* Charts */
+.dev-chart {
+  margin: 0;
+}
+.dev-chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  font-family: var(--font);
+}
+.dev-chart.movement svg {
+  max-width: 360px;
+  margin: 0 auto;
+}
+.dev-chart .grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.dev-chart .axis {
+  stroke: var(--rule-strong);
+  stroke-width: 1.25;
+}
+.dev-chart .tick {
+  fill: var(--ink-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+.pitch-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+/* TrackMan report attachments */
+.report-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
+.report-files figure {
+  margin: 0;
+  width: 260px;
+  max-width: 100%;
+}
+.report-files img {
+  width: 100%;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  display: block;
+}
+.report-files figcaption {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  word-break: break-all;
+}
+.file-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 120px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  padding: var(--s2);
+  text-align: center;
+}
+
+/* Development video */
+.dev-video-layout {
+  max-width: 900px;
+  margin-bottom: var(--s4);
+}
+.dev-video-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 900px;
+}
+.dev-video-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  border-bottom: 1px solid var(--rule);
+}
+.dev-video-list li.current {
+  background: #eef3fb;
+}
+.dev-video-list li > button:first-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 10px 8px;
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+}
+.dev-video-list li > button:first-child:disabled {
+  cursor: default;
+}
+
+/* TrackMan bullpen entry: one card per pitch type */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.pitch-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.pitch-card {
+  margin: 0;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--rule-strong);
+  border-radius: var(--radius-panel);
+  padding: var(--s3);
+  min-width: 0;
+}
+.pitch-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+.pitch-card-head select {
+  font-weight: 700;
+  min-height: 40px;
+}
+.pitch-fields {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--s2);
+}
+.pitch-fields .field small {
+  font-weight: 400;
+}
+.pitch-fields input {
+  width: 100%;
+  min-height: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 900px) {
+  .pitch-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

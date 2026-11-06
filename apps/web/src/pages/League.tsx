@@ -5,7 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { POSITIONS, type RosterRow, parseRosterText } from "@diamond/shared";
+import { POSITIONS, type RosterRow, parseRosterSheet, parseRosterText } from "@diamond/shared";
 import { type PlayerT, type Team, api } from "../api";
 import { Dialog } from "../components/Dialog";
 import { useSession } from "../session";
@@ -47,7 +47,7 @@ export function LeaguePage() {
   // Coaches land on their own team.
   const myTeam = teams.find((t) => me?.teamIds.includes(t.id));
   const team = teams.find((t) => t.id === teamId) ?? myTeam ?? teams[0];
-  const [dialog, setDialog] = useState<null | "season" | "editSeason" | "team" | "editTeam">(null);
+  const [dialog, setDialog] = useState<null | "season" | "editSeason" | "team" | "editTeam" | "import">(null);
 
   if (leagues.isLoading) return <main className="page"><p className="muted">Loading…</p></main>;
   if (!league) return <main className="page"><div className="empty">No league has been set up yet.</div></main>;
@@ -96,8 +96,13 @@ export function LeaguePage() {
           <section className="section">
             <div className="row" style={{ marginBottom: 12 }}>
               <h2 style={{ margin: 0 }}>Teams</h2>
+              {can.coach && (
+                <button className="btn small" type="button" style={{ marginLeft: "auto" }} onClick={() => setDialog("import")}>
+                  Import spreadsheet
+                </button>
+              )}
               {can.admin && (
-                <button className="btn small" type="button" style={{ marginLeft: "auto" }} onClick={() => setDialog("team")}>
+                <button className="btn small" type="button" onClick={() => setDialog("team")}>
                   Add team
                 </button>
               )}
@@ -127,6 +132,7 @@ export function LeaguePage() {
         onClose={() => setDialog(null)}
         onSaved={(id) => setSeasonId(id)}
       />
+      {current && <ImportRostersDialog open={dialog === "import"} seasonId={current.id} seasonName={current.name} onClose={() => setDialog(null)} />}
       {current && (
         <TeamDialog
           open={dialog === "team" || dialog === "editTeam"}
@@ -570,6 +576,112 @@ function PasteRosterDialog({ open, team, onClose }: { open: boolean; team: Team;
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
           Players already on this team with the same name are updated, not added twice.
         </p>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Every team's roster at once, from a spreadsheet with a Team column (teams are created as needed). */
+function ImportRostersDialog({ open, seasonId, seasonName, onClose }: { open: boolean; seasonId: string; seasonName: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { toast } = useSession();
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (open) setText("");
+  }, [open]);
+  const parsed = useMemo(() => (text.trim() ? parseRosterSheet(text) : null), [text]);
+  const rows = parsed?.rows ?? [];
+  const noTeam = rows.filter((r) => !r.team).length;
+  const teams = [...new Set(rows.map((r) => r.team).filter(Boolean))];
+  const save = useMutation({
+    mutationFn: () =>
+      api<{ teamsCreated: string[]; added: number; updated: number }>(`/api/seasons/${seasonId}/roster-import`, {
+        body: { rows: rows.filter((r) => r.team).map(({ team, ...r }) => ({ ...r, team })) },
+      }),
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: ["season", seasonId] });
+      void qc.invalidateQueries({ queryKey: ["team"] });
+      void qc.invalidateQueries({ queryKey: ["players"] });
+      void qc.invalidateQueries({ queryKey: ["dev-roster"] });
+      toast(
+        [r.teamsCreated.length && `${r.teamsCreated.length} teams created`, r.added && `${r.added} players added`, r.updated && `${r.updated} updated`].filter(Boolean).join(", ") ||
+          "No changes",
+      );
+      onClose();
+    },
+    onError: (e) => toast((e as Error).message, true),
+  });
+  return (
+    <Dialog
+      open={open}
+      title={`Import rosters into ${seasonName}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" type="button" disabled={!rows.length || noTeam > 0 || save.isPending} onClick={() => save.mutate()}>
+            {rows.length ? `Import ${rows.length} players` : "Import"}
+          </button>
+        </>
+      }
+    >
+      <div className="stack">
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+          Copy the roster from Excel or Google Sheets, header row included, and paste it below. Columns are matched by name: <b>Team</b>, #, <b>Player</b> (or First and
+          Last), Pos, HT, WT, Bats, Throws, Hometown, High School, Grad Year. Teams that don't exist yet are created. Players already in the system (same name) keep their
+          history and are moved onto the team.
+        </p>
+        <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} className="mono" spellCheck={false} placeholder={"Team\t#\tPlayer\tPos\tHT\tWT\tBats\tThrows\tHometown\tGrad Year\n18U\t2\tAshton Gaulton\tINF\t6ft2\t165\tL\tR\tMooretown, ON\t2026"} />
+        {text.trim() && !parsed && <p className="error-text">Include the header row, with a Player (or First and Last) column.</p>}
+        {parsed && (
+          <div className="paste-plan">
+            <p>
+              <b>{rows.length}</b> players on <b>{teams.length}</b> teams: {teams.join(", ")}
+            </p>
+            {noTeam > 0 && <p className="error-text">{noTeam} rows have no team. Add a Team column (or fill it in) and paste again.</p>}
+            {parsed.skipped.length > 0 && <p className="error-text">Skipped {parsed.skipped.length} lines without a first and last name.</p>}
+          </div>
+        )}
+        {rows.length > 0 && (
+          <div className="table-scroll" style={{ maxHeight: 260 }}>
+            <table className="stats">
+              <thead>
+                <tr>
+                  <th className="text">Team</th>
+                  <th>#</th>
+                  <th className="text">Player</th>
+                  <th className="text">Pos</th>
+                  <th>HT</th>
+                  <th>WT</th>
+                  <th className="text">B/T</th>
+                  <th>Class</th>
+                  <th className="text">Hometown</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.slice(0, 200).map((r, i) => (
+                  <tr key={i}>
+                    <td className="text">{r.team ?? <span className="error-text">missing</span>}</td>
+                    <td>{r.jerseyNumber ?? "–"}</td>
+                    <td className="text">
+                      {r.firstName} {r.lastName}
+                    </td>
+                    <td className="text">{r.positions.join("/") || "–"}</td>
+                    <td>{r.heightIn ?? "–"}</td>
+                    <td>{r.weightLb ?? "–"}</td>
+                    <td className="text">
+                      {r.bats ?? "?"}/{r.throws ?? "?"}
+                    </td>
+                    <td>{r.gradYear ?? "–"}</td>
+                    <td className="text">{r.hometown ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </Dialog>
   );

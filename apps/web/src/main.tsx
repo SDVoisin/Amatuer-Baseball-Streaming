@@ -16,6 +16,7 @@ import { GamesPage } from "./pages/Games";
 import { LoginPage } from "./pages/Login";
 import { PlayerPage } from "./pages/Player";
 import { PlayersPage } from "./pages/Players";
+import { DevelopmentPage } from "./pages/dev/DevLayout";
 import { PlaylistPage, PlaylistsPage } from "./pages/Playlists";
 import { SharePage } from "./pages/Share";
 import { SessionProvider, useSession } from "./session";
@@ -42,6 +43,7 @@ function Shell() {
           Diamond Insights
         </Link>
         <nav aria-label="Main">
+          {can.coach && <NavLink to="/dev">Development</NavLink>}
           <NavLink to="/games">Games</NavLink>
           {me.user.role !== "recruiter" && <NavLink to="/clips">Video search</NavLink>}
           <NavLink to="/players">Players</NavLink>
@@ -66,10 +68,11 @@ function Shell() {
 
 function Home() {
   const { me } = useSession();
-  // Players and parents land on their own profile; staff on the schedule.
+  // Players and parents land on their own profile; staff on development; anyone else on the schedule.
   if (me && (me.user.role === "player" || me.user.role === "parent") && me.playerIds[0]) {
     return <Navigate to={`/players/${me.playerIds[0]}`} replace />;
   }
+  if (me && ["admin", "coach", "operator"].includes(me.user.role)) return <Navigate to="/dev" replace />;
   return <Navigate to="/games" replace />;
 }
 
@@ -85,6 +88,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/overlay/:id" element={<OverlayPage />} />
             <Route element={<Shell />}>
               <Route index element={<Home />} />
+              <Route path="/dev/*" element={<DevelopmentPage />} />
               <Route path="/games" element={<GamesPage />} />
               <Route path="/games/:id/*" element={<GamePage />} />
               <Route path="/clips" element={<ClipsPage />} />

@@ -124,6 +124,70 @@ export async function leagueRoutes(app: FastifyInstance) {
    * Add a whole roster at once (pasted from a spreadsheet). A player already on this team with the
    * same name is updated rather than added twice, so pasting a corrected list is safe.
    */
+  /**
+   * Import a whole organization's rosters at once (from a spreadsheet with a Team column).
+   * Teams are created in the season as needed. A player who already exists (same first and last
+   * name) keeps their history: their details are updated and they join the team.
+   */
+  app.post("/api/seasons/:id/roster-import", async (req) => {
+    requireRole(req, "coach", "operator");
+    const { id: seasonId } = idParam.parse(req.params);
+    const { rows } = z
+      .object({
+        rows: z
+          .array(
+            playerBody
+              .pick({ firstName: true, lastName: true, bats: true, throws: true, primaryPosition: true, positions: true, gradYear: true, heightIn: true, weightLb: true, school: true, hometown: true })
+              .extend({ team: z.string().trim().min(1, "Every row needs a team").max(60), jerseyNumber: z.string().max(3).nullish() }),
+          )
+          .min(1)
+          .max(1000),
+      })
+      .parse(req.body);
+    const [season] = await db.select().from(s.seasons).where(eq(s.seasons.id, seasonId));
+    if (!season) throw new HttpError(404, "Season not found");
+    const teams = await db.select().from(s.teams).where(eq(s.teams.seasonId, seasonId));
+    const teamByName = new Map(teams.map((t) => [t.name.trim().toLowerCase(), t]));
+    const everyone = await db.select().from(s.players);
+    const key = (f: string, l: string) => `${f.trim().toLowerCase().replace(/\s+/g, " ")}|${l.trim().toLowerCase().replace(/\s+/g, " ")}`;
+    const byName = new Map<string, (typeof everyone)[number]>();
+    for (const p of everyone) if (!byName.has(key(p.firstName, p.lastName))) byName.set(key(p.firstName, p.lastName), p);
+    const result = { teamsCreated: [] as string[], added: 0, updated: 0 };
+    await db.transaction(async (tx) => {
+      for (const { team: teamName, jerseyNumber, ...p } of rows) {
+        let team = teamByName.get(teamName.toLowerCase());
+        if (!team) {
+          [team] = await tx.insert(s.teams).values({ seasonId, name: teamName, shortName: shortNameFor(teamName) }).returning();
+          teamByName.set(teamName.toLowerCase(), team!);
+          result.teamsCreated.push(teamName);
+        }
+        const details = Object.fromEntries(
+          Object.entries(p).filter(([k, v]) => k !== "firstName" && k !== "lastName" && v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length)),
+        );
+        const existing = byName.get(key(p.firstName, p.lastName));
+        let playerId: string;
+        if (existing) {
+          if (Object.keys(details).length) await tx.update(s.players).set(details).where(eq(s.players.id, existing.id));
+          playerId = existing.id;
+          result.updated++;
+        } else {
+          const [created] = await tx
+            .insert(s.players)
+            .values({ ...details, firstName: p.firstName.trim(), lastName: p.lastName.trim() })
+            .returning();
+          playerId = created!.id;
+          byName.set(key(p.firstName, p.lastName), created!);
+          result.added++;
+        }
+        await tx
+          .insert(s.rosterEntries)
+          .values({ teamId: team!.id, playerId, jerseyNumber: jerseyNumber ?? null })
+          .onConflictDoUpdate({ target: [s.rosterEntries.teamId, s.rosterEntries.playerId], set: { jerseyNumber: jerseyNumber ?? null } });
+      }
+    });
+    return result;
+  });
+
   app.post("/api/teams/:id/roster/bulk", async (req) => {
     const user = requireRole(req, "coach", "operator");
     const { id } = idParam.parse(req.params);
@@ -306,4 +370,17 @@ export async function leagueRoutes(app: FastifyInstance) {
     if (!player) throw new HttpError(404, "Player not found");
     return { player: publicPlayer(player, await canSeePrivateDetails(db, user, id)) };
   });
+}
+
+/** A scoreboard short name for a team: "18U Roster" → 18U, "14U Jacques" → 14UJAC. */
+export function shortNameFor(name: string): string {
+  const words = name.trim().split(/\s+/).filter((w) => !/^(roster|team)$/i.test(w));
+  const age = words.find((w) => /^\d{1,2}u$/i.test(w));
+  if (age) {
+    const rest = words.filter((w) => w !== age && !/^glc$/i.test(w));
+    return (age.toUpperCase() + (rest[0] ?? "").slice(0, 6 - age.length).toUpperCase()).slice(0, 6);
+  }
+  const acronym = words.find((w) => /^[A-Z]{2,6}$/.test(w));
+  if (acronym) return acronym;
+  return words.map((w) => w[0]!.toUpperCase()).join("").slice(0, 6) || name.slice(0, 6).toUpperCase();
 }
