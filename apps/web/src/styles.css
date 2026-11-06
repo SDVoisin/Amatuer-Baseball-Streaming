@@ -1751,6 +1751,38 @@ table.stats tr.selected td {
   max-width: 360px;
   margin: 0 auto;
 }
+.th-sort {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.th-sort:hover {
+  color: var(--link);
+}
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin-bottom: var(--s4);
+}
+.dev-chart.zone-chart svg {
+  max-width: 280px;
+  margin: 0 auto;
+}
+.dev-chart .cell-v {
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dev-chart .cell-n {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
 .dev-chart .grid {
   stroke: var(--rule);
   stroke-width: 1;

@@ -4,6 +4,7 @@
  *
  *   GET    /api/dev/roster                      players on the current season's teams
  *   GET    /api/dev/overview                    counts, recent activity, leaders, most improved
+ *   GET    /api/dev/discipline?role=&teamId=&type=&days=  plate discipline per player from charted pitches
  *   GET    /api/test-events                     list
  *   POST   /api/test-events                     create
  *   GET    /api/test-events/:id                 event, results, each player's previous result
@@ -37,6 +38,7 @@ import {
   improvement,
   inRange,
   liftMetricKey,
+  summarizeDiscipline,
   testEventSchema,
   tmSessionSchema,
 } from "@diamond/shared";
@@ -122,6 +124,55 @@ export async function developmentRoutes(app: FastifyInstance) {
   app.get("/api/dev/roster", async (req) => {
     staff(req);
     return currentRoster();
+  });
+
+  /**
+   * Plate discipline for each rostered player from every charted pitch they saw (role=batter) or
+   * threw (role=pitcher). type: game (games only), practice (practices, bullpens, scrimmages) or all.
+   */
+  app.get("/api/dev/discipline", async (req) => {
+    staff(req);
+    const q = z
+      .object({
+        role: z.enum(["batter", "pitcher"]).default("batter"),
+        teamId: uuid.optional(),
+        type: z.enum(["all", "game", "practice"]).default("all"),
+        days: z.coerce.number().int().min(1).max(3650).optional(),
+      })
+      .parse(req.query);
+    const roster = await currentRoster();
+    const players = roster.players.filter((p) => !q.teamId || p.teamId === q.teamId);
+    if (!players.length) return { teams: roster.teams, rows: [] };
+    const col = q.role === "batter" ? "p.batter_id" : "p.pitcher_id";
+    const type = q.type === "game" ? sql`and g.recording_type = 'game'` : q.type === "practice" ? sql`and g.recording_type <> 'game'` : sql``;
+    const since = q.days ? sql`and g.scheduled_at >= now() - make_interval(days => ${q.days})` : sql``;
+    const pitches = (
+      await db.execute(sql`
+        select ${sql.raw(col)} as "playerId", p.zone_x as x, p.zone_y as y, p.result, p.velocity_mph as velo,
+          p.pitch_type as "pitchType", p.game_id as "gameId"
+        from pitches p join games g on g.id = p.game_id
+        where ${inList(col, players.map((p) => p.id))} ${type} ${since}`)
+    ).rows as { playerId: string; x: number | null; y: number | null; result: string; velo: number | null; pitchType: string | null; gameId: string }[];
+    const byPlayer = new Map<string, typeof pitches>();
+    for (const p of pitches) {
+      const list = byPlayer.get(p.playerId);
+      if (list) list.push(p);
+      else byPlayer.set(p.playerId, [p]);
+    }
+    const rows = players
+      .filter((p) => byPlayer.has(p.id))
+      .map((p) => {
+        const mine = byPlayer.get(p.id)!;
+        const fb = mine.filter((x) => x.pitchType === "fastball" && x.velo != null).map((x) => x.velo!);
+        return {
+          player: p,
+          games: new Set(mine.map((x) => x.gameId)).size,
+          ...summarizeDiscipline(mine),
+          fbVeloAvg: fb.length ? Math.round((fb.reduce((a, b) => a + b, 0) / fb.length) * 10) / 10 : null,
+          fbVeloMax: fb.length ? Math.max(...fb) : null,
+        };
+      });
+    return { teams: roster.teams, rows };
   });
 
   // ─── Test events ────────────────────────────────────────────────────────

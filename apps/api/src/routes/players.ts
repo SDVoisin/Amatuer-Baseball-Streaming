@@ -133,6 +133,34 @@ export async function playerRoutes(app: FastifyInstance) {
     return { spray, zoneAsBatter: asBatter, pitchesAsPitcher: asPitcher };
   });
 
+  /**
+   * Every charted pitch this player saw (role=batter) or threw (role=pitcher), oldest first, with
+   * the game and opponent. Plate discipline is worked out from these on the page.
+   */
+  app.get("/api/players/:id/pitch-log", async (req) => {
+    const user = requireUser(req);
+    const { id } = z.object({ id: uuid }).parse(req.params);
+    const q = z.object({ role: z.enum(["batter", "pitcher"]).default("batter") }).parse(req.query);
+    await assertCanViewPlayer(db, user, id);
+    const who = q.role === "batter" ? sql`p.batter_id = ${id}` : sql`p.pitcher_id = ${id}`;
+    // The batter's opponent is the fielding side; the pitcher's is the batting side.
+    const opponent =
+      q.role === "batter"
+        ? sql`case when p.batting_team_id = g.home_team_id then g.away_team_id else g.home_team_id end`
+        : sql`p.batting_team_id`;
+    const pitches = (
+      await db.execute(sql`
+        select p.entry_id as id, p.game_id as "gameId", g.scheduled_at as date, g.recording_type as "recordingType",
+          t.name as opponent, p.pa_index as "paIndex", p.pitch_of_pa as "pitchOfPa",
+          p.zone_x as x, p.zone_y as y, p.result, p.balls, p.strikes, p.pitch_type as "pitchType",
+          p.velocity_mph as velo, p.batter_hand as "batterHand", p.pitcher_hand as "pitcherHand", p.outcome
+        from pitches p join games g on g.id = p.game_id left join teams t on t.id = ${opponent}
+        where ${who}
+        order by g.scheduled_at, p.pitch_of_game`)
+    ).rows;
+    return { pitches };
+  });
+
   /** Pitch counts per outing and days of rest, against the league's pitch-limit rules. */
   app.get("/api/players/:id/workload", async (req) => {
     const user = requireUser(req);

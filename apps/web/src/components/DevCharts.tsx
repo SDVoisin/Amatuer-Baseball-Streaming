@@ -2,20 +2,10 @@
  * Small SVG charts for development data: a trend over time and a pitch movement plot.
  * Drawn to scale with labelled axes; sized by viewBox so they shrink on phones.
  */
+import { PITCH_COLORS } from "@diamond/shared";
 import { formatDay } from "../dev/types";
 
-export const PITCH_COLORS: Record<string, string> = {
-  FB: "#d31729",
-  SI: "#e07b00",
-  CT: "#8a5a00",
-  SL: "#1f6fd1",
-  SW: "#5b3fd1",
-  CB: "#0f8a7a",
-  CH: "#2e9d4f",
-  SP: "#6b4f8a",
-  KN: "#7a7f87",
-  OT: "#7a7f87",
-};
+export { PITCH_COLORS };
 
 /** Round tick values covering lo..hi. */
 function ticks(lo: number, hi: number, count = 4): number[] {

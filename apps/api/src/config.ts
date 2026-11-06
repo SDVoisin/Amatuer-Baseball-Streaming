@@ -35,6 +35,8 @@ export const config = {
    * without them, exports come from the 720p copy.
    */
   keepOriginals: process.env.KEEP_ORIGINALS !== "false",
+  /** The organization's time zone, for dates burned into exported video (games are stored as instants). */
+  timeZone: process.env.TIME_ZONE || "America/Toronto",
 };
 
 /** Refuse to start a production server with settings that would be unsafe. */

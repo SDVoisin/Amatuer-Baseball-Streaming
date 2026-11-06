@@ -49,6 +49,8 @@ services:
       # "false" deletes each upload's original after its 720p playback copy is made. Saves about
       # 5 GB per hour of video; downloads and reels are then rendered from the 720p copy.
       KEEP_ORIGINALS: ${KEEP_ORIGINALS:-true}
+      # The organization's time zone, for dates burned into exported video.
+      TIME_ZONE: ${TIME_ZONE:-America/Toronto}
       RUN_WORKER: "false"
     ports:
       - "${API_BIND:-127.0.0.1}:4000:4000"

@@ -248,6 +248,7 @@ time as the video worker. Database migrations run each time the API starts.
 | `STORAGE_DIR` | `/data` in the image | Video, thumbnails and exports |
 | `RUN_WORKER` | on | `false` on the API when a separate worker runs (as in `docker-compose.yml`) |
 | `KEEP_ORIGINALS` | `true` | `false` deletes each upload's original once its 720p copy is made |
+| `TIME_ZONE` | `America/Toronto` | The organization's time zone, for game dates burned into exported video |
 | `API_BIND` | `127.0.0.1` | Compose only: the address port 4000 is published on |
 | `MEDIA_DIR` | a Docker volume | Compose only: a folder (owned by uid 1000) to keep video in, e.g. on a storage disk |
 | `DOMAIN` | | Compose `https` profile only: the domain Caddy serves and gets a certificate for |

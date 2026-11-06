@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { PITCH_COLORS } from "@diamond/shared";
 import { HLS_SEGMENT_SEC, SPRITE, ensureDir } from "./storage.js";
 
 export function run(cmd: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
@@ -145,6 +146,28 @@ export interface RenderSegment {
   exactSeek?: boolean;
   /** Optional caption burned into the lower-left corner. */
   label?: string;
+  /** Side-by-side layout: the video beside a strike-zone chart that fills in pitch by pitch. */
+  chart?: PitchChart;
+}
+
+export interface PitchChart {
+  /** The batter's name. */
+  title: string;
+  /** "vs pitcher · inning · date" and so on. */
+  subtitle: string;
+  pitches: {
+    /** Strike-zone coordinates (x -1..1 plate edges, y 0..1 zone bottom..top); null when not charted. */
+    x: number | null;
+    y: number | null;
+    /** Short pitch type, e.g. FB. */
+    type: string | null;
+    velo: number | null;
+    result: string;
+    count: string;
+    /** Seconds into this piece of video when the pitch appears on the chart. */
+    atSec: number;
+  }[];
+  outcome?: { text: string; atSec: number };
 }
 
 export interface TitleCard {
@@ -153,6 +176,119 @@ export interface TitleCard {
 }
 
 const OUT = { w: 1280, h: 720, fps: 30 } as const;
+
+/**
+ * The side-by-side layout on a 1280x720 frame: video 960x540 top left, the strike zone and a
+ * pitch-by-pitch list down the right, and the batter, matchup and result along the bottom.
+ * Drawn entirely with ffmpeg filters (boxes, text, and discs made with geq), so no image library
+ * is needed. Returns the extra lavfi inputs and a filter graph ending in [outv].
+ */
+const NAVY = "0x14223F";
+const VIDEO = { w: 960, h: 540 };
+// Zone view (same window as the app's strike zone): x -1.7..1.7, y -0.55..1.55.
+const ZV = { x0: 970, w: 300, top: 64, sy: 150 };
+const zx = (x: number) => ZV.x0 + ((Math.max(-1.7, Math.min(1.7, x)) + 1.7) / 3.4) * ZV.w;
+const zy = (y: number) => ZV.top + (1.55 - Math.max(-0.55, Math.min(1.55, y))) * ZV.sy;
+const DISC = 28;
+const LIST = { top: 404, row: 28, max: 11 };
+const hex = (c: string) => `0x${c.replace("#", "")}`;
+const rgb = (c: string) => {
+  const n = Number.parseInt(c.replace("#", ""), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255] as const;
+};
+
+async function chartGraph(
+  chart: PitchChart,
+  font: string,
+  workDir: string,
+  tag: string,
+  firstInput: number,
+  colorOf: (type: string | null) => string,
+  /** Seconds to cut from the start of the input inside the graph (inputs that can't be seeked by timestamp). */
+  trimSec: number,
+  hasAudio: boolean,
+) {
+  const ff = filterPath(font);
+  let files = 0;
+  const text = async (s: string, opts: string, enableAt?: number) => {
+    const f = path.join(workDir, `${tag}_t${files++}.txt`);
+    await fs.writeFile(f, s);
+    return `drawtext=fontfile='${ff}':textfile='${filterPath(f)}':expansion=none:${opts}${enableAt !== undefined ? `:enable='gte(t,${enableAt.toFixed(2)})'` : ""}`;
+  };
+  const inputs: string[] = ["-f", "lavfi", "-i", `color=c=${NAVY}:s=${OUT.w}x${OUT.h}:r=${OUT.fps}`];
+  const colors = [...new Set(chart.pitches.filter((p) => p.x !== null && p.y !== null).map((p) => colorOf(p.type)))];
+  for (const c of colors) {
+    const [r, g, b] = rgb(c);
+    const m = (DISC - 1) / 2;
+    inputs.push("-f", "lavfi", "-i", `color=c=black:s=${DISC}x${DISC}:r=${OUT.fps},format=rgba,geq=r=${r}:g=${g}:b=${b}:a='255*lte(hypot(X-${m},Y-${m}),${m})'`);
+  }
+  const bg = firstInput;
+  const steps: string[] = [];
+  // Static frame: zone window, zone, thirds, plate, headings.
+  const [z0, z1] = [zx(-1), zx(1)];
+  const [zt, zb] = [zy(1), zy(0)];
+  const box = (x: number, y: number, w: number, h: number, color: string, t = "fill") =>
+    `drawbox=x=${Math.round(x)}:y=${Math.round(y)}:w=${Math.round(w)}:h=${Math.round(h)}:color=${color}:t=${t}`;
+  const statics = [
+    box(ZV.x0, ZV.top, ZV.w, 2.1 * ZV.sy, "0xe8ebef"),
+    box(z0, zt, z1 - z0, zb - zt, "white"),
+    box(z0 + (z1 - z0) / 3, zt, 1, zb - zt, "0xb4bcc8"),
+    box(z0 + (2 * (z1 - z0)) / 3, zt, 1, zb - zt, "0xb4bcc8"),
+    box(z0, zt + (zb - zt) / 3, z1 - z0, 1, "0xb4bcc8"),
+    box(z0, zt + (2 * (zb - zt)) / 3, z1 - z0, 1, "0xb4bcc8"),
+    box(z0, zt, z1 - z0, zb - zt, "0x1f252d", "3"),
+    box(z0 + 8, zy(-0.42), z1 - z0 - 16, 8, "0xd5d9e0"),
+    await text("Pitch chart", "fontcolor=white:fontsize=22:x=976:y=22"),
+    await text("Catcher's view", "fontcolor=0xb9c2d0:fontsize=14:x=1270-text_w:y=28"),
+    await text(chart.title, "fontcolor=white:fontsize=40:x=32:y=566"),
+    await text(chart.subtitle, "fontcolor=0xb9c2d0:fontsize=22:x=32:y=620"),
+  ];
+  steps.push(`[${bg}:v]${statics.join(",")}[s0]`);
+  let cur = "s0";
+  const discUses = new Map<string, string[]>();
+  chart.pitches.forEach((p, i) => {
+    if (p.x === null || p.y === null) return;
+    const c = colorOf(p.type);
+    discUses.set(c, [...(discUses.get(c) ?? []), `d${i}`]);
+  });
+  for (const [ci, c] of colors.entries()) {
+    const uses = discUses.get(c)!;
+    steps.push(`[${firstInput + 1 + ci}:v]${uses.length > 1 ? `split=${uses.length}` : "null"}${uses.map((u) => `[${u}]`).join("")}`);
+  }
+  for (const [i, p] of chart.pitches.entries()) {
+    const at = Math.max(0, p.atSec);
+    const color = colorOf(p.type);
+    const parts: string[] = [];
+    if (p.x !== null && p.y !== null) {
+      const [px, py] = [zx(p.x), zy(p.y)];
+      steps.push(`[${cur}][d${i}]overlay=x=${Math.round(px - DISC / 2)}:y=${Math.round(py - DISC / 2)}:enable='gte(t,${at.toFixed(2)})'[o${i}]`);
+      cur = `o${i}`;
+      parts.push(await text(String(i + 1), `fontcolor=white:fontsize=15:x=${Math.round(px)}-text_w/2:y=${Math.round(py)}-text_h/2`, at));
+    }
+    if (i < LIST.max) {
+      const y = LIST.top + i * LIST.row;
+      const line = [p.count, p.type ?? "", p.velo ? String(Math.round(p.velo)) : "", p.result].filter(Boolean).join("   ");
+      parts.push(await text(String(i + 1), `fontcolor=${hex(color)}:fontsize=18:x=978:y=${y}`, at));
+      parts.push(await text(line, `fontcolor=white:fontsize=17:x=1006:y=${y + 1}`, at));
+    }
+    if (parts.length) {
+      steps.push(`[${cur}]${parts.join(",")}[p${i}]`);
+      cur = `p${i}`;
+    }
+  }
+  if (chart.outcome) {
+    steps.push(`[${cur}]${await text(chart.outcome.text, `fontcolor=white:fontsize=26:box=1:boxcolor=0xD31729:boxborderw=10:x=42:y=668`, Math.max(0, chart.outcome.atSec))}[oc]`);
+    cur = "oc";
+  }
+  // Start the video's clock at 0 so it lines up with the chart's, cutting the lead-in if asked.
+  const trim = trimSec > 0 ? `trim=start=${trimSec.toFixed(3)},setpts=PTS-STARTPTS,` : "";
+  steps.push(
+    `[0:v]setpts=PTS-STARTPTS,${trim}scale=${VIDEO.w}:${VIDEO.h}:force_original_aspect_ratio=decrease,pad=${VIDEO.w}:${VIDEO.h}:(ow-iw)/2:(oh-ih)/2,setsar=1[vid]`,
+    `[${cur}][vid]overlay=0:0:shortest=1,format=yuv420p[outv]`,
+  );
+  if (hasAudio) steps.push(`[0:a]asetpts=PTS-STARTPTS${trimSec > 0 ? `,atrim=start=${trimSec.toFixed(3)},asetpts=PTS-STARTPTS` : ""}[outa]`);
+  return { inputs, graph: steps.join(";") };
+}
 
 /**
  * Render a list of clips (and an optional title card) into one MP4.
@@ -215,6 +351,34 @@ export async function renderMp4(segments: RenderSegment[], out: string, workDir:
       );
     }
     const seek = ["-ss", seg.startSec.toFixed(3)];
+    if (seg.chart && font) {
+      const colorOf = (type: string | null) => (type && PITCH_COLORS[type]) || "#7a7f87";
+      const first = seg.hasAudio ? 1 : 2;
+      // HLS pieces are cut inside the graph (by frame position); files are seeked on input.
+      const { inputs, graph } = await chartGraph(seg.chart, font, workDir, `c${i}`, first, colorOf, seg.exactSeek ? seg.startSec : 0, seg.hasAudio);
+      await run("ffmpeg", [
+        "-y",
+        ...(seg.exactSeek ? ["-allowed_extensions", "ALL"] : seek),
+        "-i",
+        seg.input,
+        ...(seg.hasAudio ? [] : ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]),
+        ...inputs,
+        "-t",
+        seg.durationSec.toFixed(3),
+        "-filter_complex",
+        graph,
+        "-map",
+        "[outv]",
+        "-map",
+        seg.hasAudio ? "[outa]" : "1:a:0",
+        ...videoEncode,
+        ...audioEncode,
+        "-shortest",
+        partOut,
+      ]);
+      parts.push(partOut);
+      continue;
+    }
     await run("ffmpeg", [
       "-y",
       ...(seg.exactSeek ? ["-allowed_extensions", "ALL"] : seek),

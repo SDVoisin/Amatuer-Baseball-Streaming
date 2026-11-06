@@ -535,3 +535,45 @@ describe("player development", () => {
     expect((await app.inject({ method: "GET", url: "/api/tm-sessions", headers: player })).statusCode).toBe(403);
   });
 });
+
+describe("plate discipline and at-bat video", () => {
+  it("lists a hitter's charted pitches and sums them up per player for staff", async () => {
+    const coach = await login("coach@example.com");
+    const top = (
+      await db.execute(sql`select batter_id as id, count(*)::int n from pitches where game_id = ${seeded.demoGameId} and zone_x is not null group by batter_id order by n desc limit 1`)
+    ).rows[0] as { id: string; n: number };
+    const all = (await db.execute(sql`select count(*)::int n from pitches where batter_id = ${top.id}`)).rows[0] as { n: number };
+    const log = await app.inject({ method: "GET", url: `/api/players/${top.id}/pitch-log?role=batter`, headers: coach });
+    expect(log.statusCode).toBe(200);
+    const pitches = log.json().pitches;
+    expect(pitches).toHaveLength(all.n);
+    expect(pitches[0]).toMatchObject({ gameId: seeded.demoGameId, recordingType: "game" });
+    expect(typeof pitches[0].opponent).toBe("string");
+
+    // Put the hitter on the newest season's first team so the organization table includes him.
+    const team = (await db.execute(sql`select t.id from teams t join seasons s on s.id = t.season_id order by s.year desc, s.created_at desc, t.name limit 1`)).rows[0] as { id: string };
+    await db.execute(sql`insert into roster_entries (team_id, player_id) values (${team.id}, ${top.id}) on conflict do nothing`);
+    const org = await app.inject({ method: "GET", url: "/api/dev/discipline?role=batter&type=game", headers: coach });
+    expect(org.statusCode).toBe(200);
+    const row = org.json().rows.find((r: { player: { id: string } }) => r.player.id === top.id);
+    expect(row).toMatchObject({ pitches: all.n, games: 1 });
+    expect(row.located).toBe(top.n);
+    expect(row.good + row.bad).toBe(top.n);
+    const practice = (await app.inject({ method: "GET", url: "/api/dev/discipline?role=batter&type=practice", headers: coach })).json();
+    expect(practice.rows.find((r: { player: { id: string } }) => r.player.id === top.id)).toBeUndefined();
+
+    const player = await login("player@example.com");
+    expect((await app.inject({ method: "GET", url: "/api/dev/discipline", headers: player })).statusCode).toBe(403);
+  });
+
+  it("queues an at-bat side by side with its pitch chart, and only for at-bats", async () => {
+    const coach = await login("coach@example.com");
+    const ab = (await db.execute(sql`select id from clips where game_id = ${seeded.demoGameId} and kind = 'plate_appearance' limit 1`)).rows[0] as { id: string };
+    const pitch = (await db.execute(sql`select id from clips where game_id = ${seeded.demoGameId} and kind = 'pitch' limit 1`)).rows[0] as { id: string };
+    const ok = await app.inject({ method: "POST", url: `/api/clips/${ab.id}/render`, headers: coach, payload: { layout: "pitch_chart" } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().render).toMatchObject({ layout: "pitch_chart", status: "queued" });
+    const bad = await app.inject({ method: "POST", url: `/api/clips/${pitch.id}/render`, headers: coach, payload: { layout: "pitch_chart" } });
+    expect(bad.statusCode).toBe(400);
+  });
+});

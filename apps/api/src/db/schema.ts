@@ -755,6 +755,8 @@ export const renders = pgTable("renders", {
   playlistId: uuid("playlist_id").references(() => playlists.id, { onDelete: "cascade" }),
   clipId: uuid("clip_id").references(() => clips.id, { onDelete: "cascade" }),
   angle: text("angle").notNull().default("cf"),
+  /** standard | pitch_chart (at-bats side by side with a strike-zone chart) */
+  layout: text("layout").notNull().default("standard"),
   /** queued | running | done | failed */
   status: text("status").notNull().default("queued"),
   durationMs: integer("duration_ms"),

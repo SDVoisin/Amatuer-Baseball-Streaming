@@ -1,0 +1,1 @@
+ALTER TABLE "renders" ADD COLUMN "layout" text DEFAULT 'standard' NOT NULL;

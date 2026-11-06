@@ -4,13 +4,28 @@
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { asc, eq } from "drizzle-orm";
-import { type BattingLine, type PitchingLine, addBatting, addPitching, battingRates, emptyBattingLine, emptyPitchingLine, formatAvg, formatIp } from "@diamond/shared";
+import { and, asc, eq } from "drizzle-orm";
+import {
+  type BattingLine,
+  type PitchType,
+  type PitchingLine,
+  type PitchResult,
+  PA_OUTCOME_LABEL,
+  PITCH_RESULT_LABEL,
+  PITCH_TYPE_SHORT,
+  addBatting,
+  addPitching,
+  battingRates,
+  emptyBattingLine,
+  emptyPitchingLine,
+  formatAvg,
+  formatIp,
+} from "@diamond/shared";
 import type { Db } from "../db/client.js";
 import { schema as s } from "../db/client.js";
 import { config } from "../config.js";
 import type { JobHandler } from "../jobs.js";
-import { type RenderSegment, type TitleCard, makeSprites, probe, renderMp4, transcodeToHls } from "./ffmpeg.js";
+import { type PitchChart, type RenderSegment, type TitleCard, makeSprites, probe, renderMp4, transcodeToHls } from "./ffmpeg.js";
 import { clipFileWindows, segmentRange } from "./playback.js";
 import { placeFollowers } from "./placement.js";
 import { paths } from "./storage.js";
@@ -104,6 +119,69 @@ async function reelTitleCard(db: Db, playerId: string): Promise<TitleCard | unde
   return { lines, durationSec: 4 };
 }
 
+/** How long after a pitch's marked time its dot appears (the mark is around release). */
+const DOT_DELAY_MS = 500;
+
+/**
+ * The at-bat's pitches for the side-by-side layout, with their times on the game clock. Null when
+ * the clip isn't an at-bat.
+ */
+async function atBatChart(db: Db, clip: typeof s.clips.$inferSelect) {
+  if (clip.kind !== "plate_appearance" || clip.paIndex === null) return null;
+  const pitches = await db
+    .select()
+    .from(s.pitches)
+    .where(and(eq(s.pitches.gameId, clip.gameId), eq(s.pitches.paIndex, clip.paIndex)))
+    .orderBy(asc(s.pitches.pitchOfPa));
+  const first = pitches[0];
+  if (!first) return null;
+  const [game] = await db.select().from(s.games).where(eq(s.games.id, clip.gameId));
+  const people = await db.select().from(s.players).where(eq(s.players.id, first.batterId));
+  const pitcher = await db.select().from(s.players).where(eq(s.players.id, first.pitcherId));
+  const teams = game ? await db.select().from(s.teams).where(eq(s.teams.seasonId, game.seasonId)) : [];
+  const teamName = (id: string | undefined) => teams.find((t) => t.id === id)?.name ?? "";
+  const name = (p: typeof s.players.$inferSelect | undefined) => (p ? `${p.firstName} ${p.lastName}` : "");
+  const date = game ? game.scheduledAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: config.timeZone }) : "";
+  const matchup = game ? `${teamName(game.awayTeamId)} at ${teamName(game.homeTeamId)}` : "";
+  const subtitle = [
+    pitcher[0] && `vs ${name(pitcher[0])}${first.pitcherHand ? ` (${first.pitcherHand}HP)` : ""}`,
+    `${first.half === "top" ? "Top" : "Bottom"} ${first.inning}`,
+    date,
+    matchup,
+  ]
+    .filter(Boolean)
+    .join("   ·   ");
+  const last = pitches.at(-1)!;
+  const marks = pitches.map((p) => (p.videoTimeMs === null ? null : p.videoTimeMs + DOT_DELAY_MS));
+  return {
+    title: name(people[0]),
+    subtitle,
+    pitches: pitches.map((p, i) => ({
+      x: p.zoneX,
+      y: p.zoneY,
+      type: p.pitchType ? PITCH_TYPE_SHORT[p.pitchType as PitchType] ?? null : null,
+      velo: p.velocityMph,
+      result: PITCH_RESULT_LABEL[p.result as PitchResult] ?? p.result,
+      count: `${p.balls}-${p.strikes}`,
+      gameMs: marks[i] ?? null,
+    })),
+    outcome: last.outcome ? { text: PA_OUTCOME_LABEL[last.outcome as keyof typeof PA_OUTCOME_LABEL] ?? last.outcome, gameMs: marks.at(-1) ?? null } : undefined,
+  };
+}
+type AtBatChart = NonNullable<Awaited<ReturnType<typeof atBatChart>>>;
+
+/** The chart for one piece of video that starts at `pieceStartMs` on the game clock. */
+function chartForPiece(c: AtBatChart, pieceStartMs: number): PitchChart {
+  // A pitch without a marked time shows from the start.
+  const at = (ms: number | null) => (ms === null ? 0 : (ms - pieceStartMs) / 1000);
+  return {
+    title: c.title,
+    subtitle: c.subtitle,
+    pitches: c.pitches.map(({ gameMs, ...p }) => ({ ...p, atSec: at(gameMs) })),
+    outcome: c.outcome && { text: c.outcome.text, atSec: at(c.outcome.gameMs) + 0.8 },
+  };
+}
+
 export const renderJob: JobHandler = async (db, payload) => {
   const renderId = String(payload.renderId);
   const [render] = await db.select().from(s.renders).where(eq(s.renders.id, renderId));
@@ -134,6 +212,7 @@ export const renderJob: JobHandler = async (db, payload) => {
     const assetsByGame = new Map<string, (typeof s.videoAssets.$inferSelect)[]>();
     const segments: RenderSegment[] = [];
     for (const { clip, angle } of items) {
+      const chart = render.layout === "pitch_chart" ? await atBatChart(db, clip) : null;
       let assets = assetsByGame.get(clip.gameId);
       if (!assets) {
         assets = (await db.select().from(s.videoAssets).where(eq(s.videoAssets.gameId, clip.gameId))).filter((a) => a.status === "ready");
@@ -144,7 +223,12 @@ export const renderJob: JobHandler = async (db, payload) => {
       const wanted = [angle ?? render.angle, ...ANGLE_FALLBACK];
       const windows = wanted.map((w) => clipFileWindows(clip, assets.filter((a) => a.angle === w))).find((x) => x.length) ?? [];
       for (const [i, w] of windows.entries()) {
-        const base = { hasAudio: w.asset.hasAudio ?? w.asset.source === "live", durationSec: (w.endMs - w.startMs) / 1000, label: i === 0 ? clip.title : undefined };
+        const base = {
+          hasAudio: w.asset.hasAudio ?? w.asset.source === "live",
+          durationSec: (w.endMs - w.startMs) / 1000,
+          label: i === 0 ? clip.title : undefined,
+          chart: chart ? chartForPiece(chart, w.asset.offsetMs + w.startMs) : undefined,
+        };
         // Full-quality original when there is one.
         const master = paths.master(w.asset.id, w.asset.originalFilename);
         if (w.asset.source !== "live" && existsSync(master)) {

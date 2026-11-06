@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router";
 import { DevVideos, PlayerTesting, PlayerTrackman } from "./PlayerDev";
+import { DisciplineTab } from "./PlayerDiscipline";
 import { type Clip, type PlaylistT, type Profile, api, qs } from "../api";
 import { ClipPlaylist } from "../components/ClipPlaylist";
 import { Dialog } from "../components/Dialog";
@@ -60,6 +61,7 @@ export function PlayerPage() {
         {can.coach && <NavLink to={`/players/${id}/trackman`}>TrackMan</NavLink>}
         <NavLink to={`/players/${id}/video`}>Video</NavLink>
         <NavLink to={`/players/${id}/games`}>Game log</NavLink>
+        <NavLink to={`/players/${id}/discipline`}>Plate discipline</NavLink>
         <NavLink to={`/players/${id}/charts`}>Game charts</NavLink>
         <NavLink to={`/players/${id}/reels`}>Reels</NavLink>
       </nav>
@@ -70,6 +72,7 @@ export function PlayerPage() {
         <Route path="development" element={<Navigate to={`/players/${id}/testing`} replace />} />
         <Route path="video" element={<VideoTab playerId={id} isPitcher={isPitcher} hasBatting={Boolean(d.batting)} />} />
         <Route path="games" element={<GameLog d={d} />} />
+        <Route path="discipline" element={<DisciplineTab playerId={id} />} />
         <Route path="charts" element={<Charts playerId={id} />} />
         <Route path="reels" element={<Reels playerId={id} d={d} />} />
       </Routes>

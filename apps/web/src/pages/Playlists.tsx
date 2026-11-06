@@ -55,6 +55,7 @@ export function PlaylistPage() {
   const [editing, setEditing] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [angle, setAngle] = useState("cf");
+  const [layout, setLayout] = useState<"standard" | "pitch_chart">("standard");
   const q = useQuery({
     queryKey: ["playlist", id],
     queryFn: () => api<PlaylistDetail>(`/api/playlists/${id}`),
@@ -63,7 +64,7 @@ export function PlaylistPage() {
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["playlist", id] });
   const render = useMutation({
-    mutationFn: () => api(`/api/playlists/${id}/render`, { body: { angle } }),
+    mutationFn: () => api(`/api/playlists/${id}/render`, { body: { angle, layout } }),
     onSuccess: () => {
       refresh();
       toast("Rendering started");
@@ -187,10 +188,21 @@ export function PlaylistPage() {
                 </option>
               ))}
             </select>
+            {items.some((i) => i.clip.kind === "plate_appearance") && (
+              <select aria-label="Layout" value={layout} onChange={(e) => setLayout(e.target.value as typeof layout)}>
+                <option value="standard">Full-frame video</option>
+                <option value="pitch_chart">At-bats beside a pitch chart</option>
+              </select>
+            )}
             <button className="btn primary" type="button" disabled={render.isPending || !items.length} onClick={() => render.mutate()}>
               Render video
             </button>
           </div>
+          {layout === "pitch_chart" && (
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+              Each at-bat plays beside a strike zone that fills in pitch by pitch, with the count, pitch type, velocity and result.
+            </p>
+          )}
           {latest && (
             <div>
               {latest.status === "done" && latest.url ? (

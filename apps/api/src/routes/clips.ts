@@ -234,11 +234,12 @@ export async function clipRoutes(app: FastifyInstance) {
   app.post("/api/clips/:id/render", async (req) => {
     const user = requireRole(req, "coach", "operator", "player", "parent");
     const { id } = z.object({ id: uuid }).parse(req.params);
-    const { angle } = z.object({ angle: z.string().default("cf") }).parse(req.body ?? {});
+    const { angle, layout } = z.object({ angle: z.string().default("cf"), layout: z.enum(["standard", "pitch_chart"]).default("standard") }).parse(req.body ?? {});
     const [clip] = await db.select().from(s.clips).where(eq(s.clips.id, id));
     if (!clip) throw new HttpError(404, "Clip not found");
     await assertCanViewGame(db, user, clip.gameId);
-    const [render] = await db.insert(s.renders).values({ clipId: id, angle, requestedBy: user.id }).returning();
+    if (layout === "pitch_chart" && clip.kind !== "plate_appearance") throw new HttpError(400, "The pitch chart layout is for at-bats");
+    const [render] = await db.insert(s.renders).values({ clipId: id, angle, layout, requestedBy: user.id }).returning();
     await enqueue(db, "render", { renderId: render!.id });
     app.deps.pokeWorker?.();
     return { render };

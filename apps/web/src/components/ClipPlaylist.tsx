@@ -5,6 +5,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { Clip } from "../api";
 import { ANGLE_NAMES, OUTCOME_SHORT, formatDate, label } from "../format";
+import { AtBatExport } from "./AtBatExport";
 import { VideoPlayer } from "./VideoPlayer";
 
 export function clipMeta(c: Clip) {
@@ -116,6 +117,9 @@ export function ClipPlaylist({
           <button type="button" aria-pressed={auto} onClick={() => setAuto(!auto)}>
             Auto-advance
           </button>
+          {clip?.kind === "plate_appearance" && source && (
+            <AtBatExport key={clip.id} clipId={clip.id} angle={source.angle} title={`${clip.batterName ?? clip.title}${clip.pitcherName ? ` vs ${clip.pitcherName}` : ""}, ${formatDate(clip.gameDate)}`} />
+          )}
           {angles.length > 1 &&
             angles.map((a) => (
               <button key={a} type="button" aria-pressed={source?.angle === a} onClick={() => setAngle(a)}>

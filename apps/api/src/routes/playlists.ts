@@ -186,8 +186,8 @@ export async function playlistRoutes(app: FastifyInstance) {
     const { id } = z.object({ id: uuid }).parse(req.params);
     const pl = await load(id);
     if (!(await canEdit(db, user, pl)) && !isStaff(user)) throw new HttpError(403, "You can't render this playlist");
-    const { angle } = z.object({ angle: z.string().default("cf") }).parse(req.body ?? {});
-    const [render] = await db.insert(s.renders).values({ playlistId: id, angle, requestedBy: user.id }).returning();
+    const { angle, layout } = z.object({ angle: z.string().default("cf"), layout: z.enum(["standard", "pitch_chart"]).default("standard") }).parse(req.body ?? {});
+    const [render] = await db.insert(s.renders).values({ playlistId: id, angle, layout, requestedBy: user.id }).returning();
     await enqueue(db, "render", { renderId: render!.id });
     app.deps.pokeWorker?.();
     return { render };
