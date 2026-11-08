@@ -366,11 +366,11 @@ function ByGame({ pitches, role }: { pitches: LoggedPitch[]; role: Role }) {
   const trend: Series[] =
     role === "batter"
       ? [
-          { label: "PD score", color: "#14223f", points: charted.filter((g) => g.d.pdScore !== null).map((g) => ({ date: g.date, value: g.d.pdScore!, note: g.opponent ?? undefined })) },
+          { label: "PD score", color: "#17171a", points: charted.filter((g) => g.d.pdScore !== null).map((g) => ({ date: g.date, value: g.d.pdScore!, note: g.opponent ?? undefined })) },
           { label: "Chase rate", color: "#e07b00", points: charted.filter((g) => g.d.chasePct !== null).map((g) => ({ date: g.date, value: g.d.chasePct! * 100, note: g.opponent ?? undefined })) },
         ]
       : [
-          { label: "Zone rate", color: "#14223f", points: charted.filter((g) => g.d.zonePct !== null).map((g) => ({ date: g.date, value: g.d.zonePct! * 100 })) },
+          { label: "Zone rate", color: "#17171a", points: charted.filter((g) => g.d.zonePct !== null).map((g) => ({ date: g.date, value: g.d.zonePct! * 100 })) },
           { label: "CSW rate", color: "#d31729", points: charted.filter((g) => g.d.cswPct !== null).map((g) => ({ date: g.date, value: g.d.cswPct! * 100 })) },
         ];
   return (

@@ -53,7 +53,7 @@ export function PlayerTesting({ playerId }: { playerId: string }) {
   const shownDef = shown ? METRIC_BY_KEY[shown] : undefined;
   const liftSeries: Series[] = lifts.map((k, i) => ({
     label: METRIC_BY_KEY[k]!.label,
-    color: ["#14223f", "#d31729", "#1f6fd1", "#2e9d4f", "#e07b00", "#6b4f8a"][i % 6]!,
+    color: ["#17171a", "#d31729", "#1f6fd1", "#2e9d4f", "#e07b00", "#6b4f8a"][i % 6]!,
     points: byMetric.get(k)!.map((m) => ({ date: m.date, value: m.value, note: m.detail?.weight ? `${m.detail.weight} × ${m.detail.reps ?? 1}` : undefined })),
   }));
 
@@ -139,7 +139,7 @@ export function PlayerTesting({ playerId }: { playerId: string }) {
                   label={`${shownDef.label} over time`}
                   unit={shownDef.unit}
                   decimals={shownDef.decimals}
-                  series={[{ label: shownDef.label, color: "#14223f", points: byMetric.get(shown)!.map((m) => ({ date: m.date, value: m.value, note: m.eventName ?? undefined })) }]}
+                  series={[{ label: shownDef.label, color: "#17171a", points: byMetric.get(shown)!.map((m) => ({ date: m.date, value: m.value, note: m.eventName ?? undefined })) }]}
                 />
                 <p className="muted" style={{ margin: 0, fontSize: 13 }}>
                   {shownDef.lowerIsBetter ? "Lower is better. " : ""}Pick a measurement in the table to chart it.
@@ -227,7 +227,7 @@ export function PlayerTrackman({ playerId }: { playerId: string }) {
   );
   const evSeries: Series[] = [
     { label: "Max EV", color: "#d31729", points: hits.filter((h) => h.hitting?.evMax != null).map((h) => ({ date: h.date, value: h.hitting!.evMax! })) },
-    { label: "Avg EV", color: "#14223f", points: hits.filter((h) => h.hitting?.evAvg != null).map((h) => ({ date: h.date, value: h.hitting!.evAvg! })) },
+    { label: "Avg EV", color: "#17171a", points: hits.filter((h) => h.hitting?.evAvg != null).map((h) => ({ date: h.date, value: h.hitting!.evAvg! })) },
   ].filter((s) => s.points.length);
 
   return (

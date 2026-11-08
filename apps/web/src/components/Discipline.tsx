@@ -100,7 +100,7 @@ export function ZoneHeatMap({ pitches, metric, label }: { pitches: { x: number |
             const share = v === null ? 0 : v / max;
             return (
               <g key={`${r}${col}`}>
-                <rect x={x + 1} y={y + 1} width={w - 2} height={h - 2} rx="3" fill="#14223f" fillOpacity={v === null ? 0 : 0.08 + share * 0.82}>
+                <rect x={x + 1} y={y + 1} width={w - 2} height={h - 2} rx="3" fill="#b3121f" fillOpacity={v === null ? 0 : 0.08 + share * 0.82}>
                   <title>{v === null ? "No pitches" : `${metric.label} ${(v * 100).toFixed(0)}% (${metric.n(c)} ${metric.base})`}</title>
                 </rect>
                 {v !== null && (

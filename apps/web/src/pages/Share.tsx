@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import type { BattingLine, BattingRates, PitchingLine, PitchingRates } from "@diamond/shared";
 import { type Clip, api } from "../api";
-import { BrandMark } from "../components/BrandMark";
+import { GlcLogo } from "../components/GlcLogo";
 import { ClipPlaylist } from "../components/ClipPlaylist";
 import { avg, fixed, formatDate, height, pct } from "../format";
 
@@ -36,8 +36,11 @@ export function SharePage() {
     <>
       <header className="topbar">
         <span className="brand">
-          <BrandMark />
-          Diamond Insights
+          <GlcLogo className="brand-logo" />
+          <span className="brand-words">
+            <b>Great Lake</b>
+            <b>Canadians</b>
+          </span>
         </span>
       </header>
       <main className="page" style={{ maxWidth: 1400 }}>

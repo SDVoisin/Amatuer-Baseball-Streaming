@@ -110,7 +110,21 @@ function Overview({ d }: { d: Profile }) {
   const pt = d.pitching;
   return (
     <>
-      {!b && !pt && <div className="empty" style={{ marginBottom: "var(--s5)" }}>No game stats yet. They appear once this player's games are tagged.</div>}
+      {!b && !pt && (
+        <div className="empty" style={{ marginBottom: "var(--s5)" }}>
+          No game stats yet. They appear once this player's games are tagged.
+          {can.coach && (
+            <div className="row" style={{ justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
+              <Link className="btn" to={`/players/${d.player.id}/testing`}>
+                Testing and strength
+              </Link>
+              <Link className="btn" to={`/players/${d.player.id}/trackman`}>
+                TrackMan
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
       {b && (
         <section className="section">
           <h2>Hitting</h2>

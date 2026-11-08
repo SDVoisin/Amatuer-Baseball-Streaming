@@ -269,7 +269,7 @@ export class Production {
       const small = Math.round(h / 38);
       const top = rec.overlayPosition !== "bottom";
       const line = (n: number, size: number, y: string) =>
-        `drawtext=fontfile=${fq(font)}:textfile=${fq(path.join(this.overlayDir, `l${n}.txt`))}:reload=1:expansion=none:fontsize=${size}:fontcolor=white:box=1:boxcolor=0x173A2C@0.92:boxborderw=${Math.round(size / 3)}:x=${Math.round(w * 0.03)}:y=${y}`;
+        `drawtext=fontfile=${fq(font)}:textfile=${fq(path.join(this.overlayDir, `l${n}.txt`))}:reload=1:expansion=none:fontsize=${size}:fontcolor=white:box=1:boxcolor=0x0E0E10@0.9:boxborderw=${Math.round(size / 3)}:x=${Math.round(w * 0.03)}:y=${y}`;
       // Three stacked lines: score/count/bases, then the batter, then the pitcher.
       const y1 = top ? Math.round(h * 0.04) : Math.round(h * 0.79);
       const y2 = y1 + Math.round(big * 1.65);

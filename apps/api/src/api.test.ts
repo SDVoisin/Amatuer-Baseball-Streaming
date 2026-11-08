@@ -577,3 +577,15 @@ describe("plate discipline and at-bat video", () => {
     expect(bad.statusCode).toBe(400);
   });
 });
+
+describe("finding players", () => {
+  it("matches every word of a full name against first or last names", async () => {
+    const coach = await login("coach@example.com");
+    const find = async (q: string) =>
+      (await app.inject({ method: "GET", url: `/api/players?search=${encodeURIComponent(q)}`, headers: coach })).json().players.map((p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`);
+    expect(await find("evan thom")).toEqual(["Evan Thompson"]);
+    expect(await find("THOMPSON")).toContain("Evan Thompson");
+    expect(await find("evan nobody")).toEqual([]);
+    expect(await find("100%")).toEqual([]);
+  });
+});

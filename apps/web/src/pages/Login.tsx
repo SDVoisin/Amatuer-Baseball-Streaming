@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../api";
-import { BrandBadge } from "../components/BrandMark";
+import { GlcLogo } from "../components/GlcLogo";
 
 export function LoginPage() {
   const [email, setEmail] = useState("");
@@ -30,31 +30,29 @@ export function LoginPage() {
   return (
     <div className="login">
       <div className="art">
-        <BrandBadge />
-        <div>
-          <h1>
-            <span style={{ whiteSpace: "nowrap" }}>Every at-bat,</span> <span style={{ whiteSpace: "nowrap" }}>on tape.</span>
-          </h1>
-          <p>Game video, pitch-by-pitch logs and player profiles for the league. Sign in with the account your league admin set up.</p>
-        </div>
-        <span />
+        <GlcLogo className="glow" />
+        <h1>
+          Great Lake <span>Canadians</span>
+        </h1>
+        <p>Testing, strength, TrackMan, game video and plate discipline for every player in the organization, in one place.</p>
       </div>
       <form onSubmit={submit} aria-labelledby="signin-title">
         <h2 id="signin-title">Sign in</h2>
+        <p className="sub">Staff, players and parents use the account their GLC admin set up.</p>
         <label className="field">
           <span>Email</span>
-          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
         <label className="field">
           <span>Password</span>
           <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </label>
         {error && <p className="error-text" role="alert">{error}</p>}
-        <button className="btn primary" type="submit" disabled={busy} style={{ justifyContent: "center", minHeight: 44 }}>
+        <button className="btn primary" type="submit" disabled={busy} style={{ justifyContent: "center", minHeight: 48, fontSize: 16 }}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
         <p className="muted" style={{ fontSize: 13 }}>
-          Forgot your password? Ask your league admin for a password reset link.
+          Forgot your password? Ask a GLC admin for a reset link.
         </p>
       </form>
     </div>

@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { METRIC_BY_KEY, formatMetric } from "@diamond/shared";
 import { api } from "../../api";
+import { openFind } from "../../components/AppShell";
+import { Icon, type IconName } from "../../components/Icon";
+import { useSession } from "../../session";
 import { type DevPlayer, type DevTeam, formatDay, fullName } from "../../dev/types";
 
 interface Overview {
@@ -15,6 +18,52 @@ interface Overview {
   improvers: { playerId: string; metric: string; from: number; to: number; gainPct: number; player?: DevPlayer }[];
 }
 
+const ACTIONS: { to: string; icon: IconName; title: string; sub: string }[] = [
+  { to: "/dev/testing?new=1", icon: "testing", title: "New test day", sub: "Enter results or paste a sheet" },
+  { to: "/dev/strength?log=1", icon: "strength", title: "Log a lift", sub: "Weight and reps to an estimated max" },
+  { to: "/dev/trackman/new?kind=bullpen", icon: "trackman", title: "Enter a bullpen", sub: "From the TrackMan report" },
+  { to: "/dev/trackman/new?kind=hitting", icon: "video", title: "Enter a hitting session", sub: "Exit velo, launch, distance" },
+];
+
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+};
+
+/** The staff home: a greeting, shortcuts to the everyday jobs, then the numbers. */
+function Hero({ season, players, teams }: { season: string | null; players: number; teams: number }) {
+  const { me } = useSession();
+  const first = me?.user.name.split(" ")[0] ?? "";
+  return (
+    <section className="dev-hero" aria-label="Shortcuts">
+      <div className="dev-hero-text">
+        <p className="hello">
+          {greeting()}
+          {first ? `, ${first}` : ""}.
+        </p>
+        <p className="muted-light">
+          {players ? `${players} players on ${teams} teams${season ? ` in ${season}` : ""}.` : "Start by importing your rosters on the Teams and rosters page."}
+        </p>
+        <button type="button" className="hero-find" onClick={openFind}>
+          <Icon name="search" size={18} />
+          Find a player
+        </button>
+      </div>
+      <div className="quick-actions">
+        {ACTIONS.map((a) => (
+          <Link key={a.to} className="qa" to={a.to}>
+            <Icon name={a.icon} size={22} />
+            <span>
+              <b>{a.title}</b>
+              <small>{a.sub}</small>
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function DevOverview() {
   const q = useQuery({ queryKey: ["dev-overview"], queryFn: () => api<Overview>("/api/dev/overview") });
   if (q.error) return <p className="error-text">{(q.error as Error).message}</p>;
@@ -23,12 +72,16 @@ export function DevOverview() {
   const team = new Map(d.teams.map((t) => [t.id, t]));
   if (!d.counts.players)
     return (
+      <>
+        <Hero season={d.season?.name ?? null} players={0} teams={0} />
       <div className="empty">
-        Add your teams and rosters on the <Link to="/league">League</Link> page first. Then testing, strength and TrackMan data can be entered for every player.
+        Add your teams and rosters on the <Link to="/league">Teams and rosters</Link> page first. Then testing, strength and TrackMan data can be entered for every player.
       </div>
+      </>
     );
   return (
     <>
+      <Hero season={d.season?.name ?? null} players={d.counts.players} teams={d.counts.teams} />
       <div className="stat-tiles" style={{ marginBottom: 24 }}>
         <div className="tile">
           <b className="num">{d.counts.players}</b>

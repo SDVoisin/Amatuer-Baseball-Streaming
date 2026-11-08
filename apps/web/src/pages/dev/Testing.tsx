@@ -5,7 +5,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   METRIC_BY_KEY,
   METRIC_CATEGORIES,
@@ -30,7 +30,9 @@ export function TestingPage() {
   const nav = useNavigate();
   const { toast } = useSession();
   const q = useQuery({ queryKey: ["test-events"], queryFn: () => api<{ events: TestEventRow[] }>("/api/test-events") });
-  const [open, setOpen] = useState(false);
+  // ?new=1 (from the Development overview's shortcuts) opens the new-event form straight away.
+  const [params] = useSearchParams();
+  const [open, setOpen] = useState(params.get("new") === "1");
   const [form, setForm] = useState({ name: "", date: today(), kind: "testing" as (typeof TEST_EVENT_KINDS)[number] });
   const create = useMutation({
     mutationFn: () => api<{ event: { id: string } }>("/api/test-events", { body: form }),

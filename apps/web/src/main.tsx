@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, Link } from "react-router";
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from "react-router";
 import { ApiError } from "./api";
-import { BrandMark } from "./components/BrandMark";
+import { AppHeader } from "./components/AppShell";
 import { ClipsPage } from "./pages/Clips";
 import { FieldsPage } from "./pages/Fields";
 import { OverlayPage } from "./pages/Overlay";
@@ -32,36 +32,18 @@ const queryClient = new QueryClient({
 });
 
 function Shell() {
-  const { me, loading, signOut, can } = useSession();
-  if (loading) return null;
+  const { me, loading } = useSession();
+  if (loading) return <div className="boot" aria-label="Loading" />;
   if (!me) return <Navigate to="/login" replace />;
   return (
     <>
-      <header className="topbar">
-        <Link to="/" className="brand" aria-label="Diamond Insights home">
-          <BrandMark />
-          Diamond Insights
-        </Link>
-        <nav aria-label="Main">
-          {can.coach && <NavLink to="/dev">Development</NavLink>}
-          <NavLink to="/games">Games</NavLink>
-          {me.user.role !== "recruiter" && <NavLink to="/clips">Video search</NavLink>}
-          <NavLink to="/players">Players</NavLink>
-          <NavLink to="/playlists">Playlists</NavLink>
-          {can.coach && <NavLink to="/league">League</NavLink>}
-          {can.coach && <NavLink to="/fields">Fields</NavLink>}
-          {can.admin && <NavLink to="/people">People</NavLink>}
-        </nav>
-        <div className="who">
-          <Link to="/account" className="who-name" title="Your account">
-            {me.user.name}
-          </Link>
-          <button type="button" onClick={signOut}>
-            Sign out
-          </button>
-        </div>
-      </header>
-      <Outlet />
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
+      <AppHeader />
+      <div id="main" className="main-area">
+        <Outlet />
+      </div>
     </>
   );
 }
@@ -100,7 +82,18 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/league" element={<LeaguePage />} />
               <Route path="/people" element={<PeoplePage />} />
               <Route path="/account" element={<AccountPage />} />
-              <Route path="*" element={<div className="page"><h1>Page not found</h1><p><Link to="/">Go to the schedule</Link></p></div>} />
+              <Route
+                path="*"
+                element={
+                  <main className="page not-found">
+                    <h1>Page not found</h1>
+                    <p className="muted">That page doesn't exist or has moved.</p>
+                    <Link className="btn primary" to="/">
+                      Go to the home page
+                    </Link>
+                  </main>
+                }
+              />
             </Route>
           </Routes>
         </SessionProvider>

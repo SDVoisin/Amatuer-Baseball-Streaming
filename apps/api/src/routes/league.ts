@@ -312,8 +312,10 @@ export async function leagueRoutes(app: FastifyInstance) {
     const q = z.object({ search: z.string().optional(), teamId: uuid.optional() }).parse(req.query);
     const visible = await visibleTeamIds(db, user);
     const conds = [];
-    if (q.search) {
-      conds.push(or(ilike(s.players.firstName, `%${q.search}%`), ilike(s.players.lastName, `%${q.search}%`)));
+    // Every word has to match the first or last name, so "evan thom" finds Evan Thompson.
+    for (const word of (q.search ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 4)) {
+      const like = `%${word.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+      conds.push(or(ilike(s.players.firstName, like), ilike(s.players.lastName, like)));
     }
     let teamFilter: string[] | null = q.teamId ? [q.teamId] : null;
     if (visible !== "all") teamFilter = (teamFilter ?? visible).filter((t) => visible.includes(t));

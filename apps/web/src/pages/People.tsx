@@ -26,7 +26,7 @@ type Link = { path: string; purpose: "invite" | "reset"; expiresAt: string };
 const ROLE_HELP: Record<string, string> = {
   admin: "Everything, including people and league setup",
   operator: "Runs the cameras and control room, tags pitches, uploads video",
-  coach: "Sees the whole league's video and stats; edits their own team's roster",
+  coach: "Sees all development data, video and stats; edits their own team's roster",
   player: "Their own profile, their team's games and their reels",
   parent: "Their child's profile, consent and outside sharing",
   recruiter: "Only what's shared with them by link",
@@ -140,9 +140,9 @@ function LinkDialog({ value, onClose }: { value: { person: { name: string; email
   const url = `${window.location.origin}${value.link.path}`;
   const invite = value.link.purpose === "invite";
   const first = value.person.name.split(" ")[0];
-  const subject = invite ? "Your account for the league's game video" : "Reset your password for the league's game video";
+  const subject = invite ? "Your Great Lake Canadians account" : "Reset your Great Lake Canadians password";
   const body = invite
-    ? `Hi ${first},\n\nHere's your link to set up your account for our league's game video and player profiles:\n\n${url}\n\nOpen it and choose a password. The link works once and expires in 14 days.`
+    ? `Hi ${first},\n\nHere's your link to set up your Great Lake Canadians account, for player development, game video and profiles:\n\n${url}\n\nOpen it and choose a password. The link works once and expires in 14 days.`
     : `Hi ${first},\n\nHere's a link to choose a new password:\n\n${url}\n\nIt works once and expires in 3 days.`;
   return (
     <Dialog

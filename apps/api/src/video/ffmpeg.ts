@@ -183,7 +183,7 @@ const OUT = { w: 1280, h: 720, fps: 30 } as const;
  * Drawn entirely with ffmpeg filters (boxes, text, and discs made with geq), so no image library
  * is needed. Returns the extra lavfi inputs and a filter graph ending in [outv].
  */
-const NAVY = "0x14223F";
+const CHROME = "0x0E0E10"; // the app's black
 const VIDEO = { w: 960, h: 540 };
 // Zone view (same window as the app's strike zone): x -1.7..1.7, y -0.55..1.55.
 const ZV = { x0: 970, w: 300, top: 64, sy: 150 };
@@ -215,7 +215,7 @@ async function chartGraph(
     await fs.writeFile(f, s);
     return `drawtext=fontfile='${ff}':textfile='${filterPath(f)}':expansion=none:${opts}${enableAt !== undefined ? `:enable='gte(t,${enableAt.toFixed(2)})'` : ""}`;
   };
-  const inputs: string[] = ["-f", "lavfi", "-i", `color=c=${NAVY}:s=${OUT.w}x${OUT.h}:r=${OUT.fps}`];
+  const inputs: string[] = ["-f", "lavfi", "-i", `color=c=${CHROME}:s=${OUT.w}x${OUT.h}:r=${OUT.fps}`];
   const colors = [...new Set(chart.pitches.filter((p) => p.x !== null && p.y !== null).map((p) => colorOf(p.type)))];
   for (const c of colors) {
     const [r, g, b] = rgb(c);
@@ -320,7 +320,7 @@ export async function renderMp4(segments: RenderSegment[], out: string, workDir:
       "-f",
       "lavfi",
       "-i",
-      `color=c=0x0b1f33:s=${OUT.w}x${OUT.h}:d=${title.durationSec}:r=${OUT.fps}`,
+      `color=c=0x0e0e10:s=${OUT.w}x${OUT.h}:d=${title.durationSec}:r=${OUT.fps}`,
       "-f",
       "lavfi",
       "-i",

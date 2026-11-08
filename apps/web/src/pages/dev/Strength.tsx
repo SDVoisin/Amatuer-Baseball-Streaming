@@ -4,7 +4,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { LIFTS, estimateOneRepMax, liftMetricKey } from "@diamond/shared";
 import { api } from "../../api";
 import { Dialog } from "../../components/Dialog";
@@ -28,7 +28,9 @@ export function StrengthPage() {
   const qc = useQueryClient();
   const { toast } = useSession();
   const q = useQuery({ queryKey: ["strength", teamId], queryFn: () => api<StrengthData>(`/api/strength${teamId ? `?teamId=${teamId}` : ""}`) });
-  const [open, setOpen] = useState(false);
+  // ?log=1 (from the Development overview's shortcuts) opens the lift form straight away.
+  const [params] = useSearchParams();
+  const [open, setOpen] = useState(params.get("log") === "1");
   const [relativeTo, setRelativeTo] = useState<string>("lift_trap_bar_deadlift");
   const del = useMutation({
     mutationFn: (id: string) => api(`/api/dev-metrics/${id}`, { method: "DELETE" }),

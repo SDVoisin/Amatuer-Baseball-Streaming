@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api";
-import { BrandBadge } from "../components/BrandMark";
+import { GlcLogo } from "../components/GlcLogo";
 
 export function WelcomePage() {
   const { token = "" } = useParams();
@@ -42,12 +42,9 @@ export function WelcomePage() {
   return (
     <div className="login">
       <div className="art">
-        <BrandBadge />
-        <div>
-          <h1>{invite ? "Welcome to the league's video." : "Choose a new password."}</h1>
-          <p>Game video, pitch-by-pitch logs and player profiles for the league.</p>
-        </div>
-        <span />
+        <GlcLogo className="glow" />
+        <h1>{invite ? <>Welcome to <span>GLC</span></> : <>Choose a new <span>password</span></>}</h1>
+        <p>Testing, strength, TrackMan, game video and plate discipline for every player in the organization, in one place.</p>
       </div>
       {link.isLoading ? (
         <form aria-busy="true">
