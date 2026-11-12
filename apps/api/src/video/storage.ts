@@ -5,7 +5,7 @@
  *   assets/<assetId>/master.<ext>        original upload (full quality)
  *   assets/<assetId>/hls/index.m3u8      streaming rendition, 2 s segments, keyframe every 1 s
  *   assets/<assetId>/hls/seg_00000.ts
- *   assets/<assetId>/sprites/sprite_000.jpg   scrub thumbnails, 10x10 grid, one every 2 s
+ *   assets/<assetId>/sprites/sprite_001.jpg   scrub thumbnails (numbered from 001), 10x10 grid, one every 2 s
  *   renders/<renderId>.mp4               rendered clips and recruiting reels
  */
 import fs from "node:fs/promises";

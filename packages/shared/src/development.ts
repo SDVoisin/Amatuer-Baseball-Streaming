@@ -281,6 +281,11 @@ export function tiltToDegrees(tilt: string): number | null {
 
 // ─── Development videos ──────────────────────────────────────────────────────
 
+export const UPLOAD_CATEGORIES = [
+  { key: "highlight", label: "Highlights" },
+  { key: "development", label: "Development" },
+] as const;
+
 export const DEV_VIDEO_KINDS = [
   { key: "pitching", label: "Pitching" },
   { key: "hitting", label: "Hitting" },

@@ -3,7 +3,7 @@
  *
  * Clip mode: give `startSec`/`endSec` (seconds into the playlist). The player seeks to the start,
  * stops at the end and calls `onEnded`, so playlists can auto-advance.
- * Keyboard: space play/pause · , and . step one frame · r restart · 1/2/3 speed.
+ * Keyboard: space play/pause · , and . step one frame · r restart · 0/1/2/3 speed (0.1×, 0.25×, 0.5×, 1×).
  */
 import Hls from "hls.js";
 import { type ReactNode, forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
@@ -15,8 +15,7 @@ export interface PlayerHandle {
   pause: () => void;
 }
 
-const SPEEDS = [0.25, 0.5, 1] as const;
-const FRAME = 1 / 30;
+const SPEEDS = [0.1, 0.25, 0.5, 1] as const;
 
 const fmt = (s: number) => {
   if (!Number.isFinite(s)) return "0:00";
@@ -38,8 +37,11 @@ export const VideoPlayer = forwardRef<
     caption?: ReactNode;
     controls?: ReactNode;
     emptyText?: string;
+    /** Frames per second, so frame steps move exactly one frame (high-speed phone video steps finer). */
+    fps?: number | null;
   }
->(function VideoPlayer({ src, startSec, endSec, autoPlay, onEnded, onTime, caption, controls, emptyText }, ref) {
+>(function VideoPlayer({ src, startSec, endSec, autoPlay, onEnded, onTime, caption, controls, emptyText, fps }, ref) {
+  const FRAME = 1 / (fps && fps > 1 ? fps : 30);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
@@ -149,6 +151,7 @@ export const VideoPlayer = forwardRef<
     } else if (e.key === ",") step(-1);
     else if (e.key === ".") step(1);
     else if (e.key === "r") restart();
+    else if (e.key === "0") setSpeed(0.1);
     else if (e.key === "1") setSpeed(0.25);
     else if (e.key === "2") setSpeed(0.5);
     else if (e.key === "3") setSpeed(1);
@@ -205,7 +208,7 @@ export const VideoPlayer = forwardRef<
           Replay
         </button>
         {SPEEDS.map((s) => (
-          <button key={s} type="button" aria-pressed={speed === s} onClick={() => setSpeed(s)}>
+          <button key={s} type="button" aria-pressed={speed === s} onClick={() => setSpeed(s)} title={s < 1 ? "Slow motion" : "Normal speed"}>
             {s === 1 ? "1×" : `${s}×`}
           </button>
         ))}

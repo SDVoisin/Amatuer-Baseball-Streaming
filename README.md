@@ -20,6 +20,7 @@ Clips and stats are both derived from that one log, so they can never disagree.
   - Each clip gets its own small playlist of just the segments it needs.
   - Camera angles are synced by a per-file game-clock offset.
   - Media URLs are signed and expire.
+- **Uploaded video and Compare.** Each player profile takes uploaded video: last season's clipped highlights as a reference, and development video (bullpens, cage work, lifts). Upload several clips at once in the background; choose whether the player and family can see them. Compare puts any two videos (uploads or game at-bats, any players) side by side, stacked or overlaid, with mirror, frame steps and slow motion down to 0.1×. Mark the same moment on both and they play, step and scrub together; uploads remember their marked moment. A comparison's address can be sent to another coach.
 - **Video search.** Filter by batter, pitcher, count, outs, runners, inning, pitch type, result, batted ball, handedness and velocity. Matching clips play back to back with angle switching, frame stepping and slow motion. Filters live in the URL, and any search can be saved as a playlist.
 - **Player profiles.** Hitting and pitching stats computed from the log (AVG/OBP/SLG/OPS, K%, BB%, ERA, WHIP, strike %, first-pitch strike %, whiff %). Each profile also has:
   - game logs

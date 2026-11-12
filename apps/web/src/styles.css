@@ -2803,3 +2803,514 @@ table.stats tr.selected td {
     transition-duration: 0.01ms !important;
   }
 }
+
+@media (min-width: 1180px) {
+  .quick-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ─── Uploaded video ─────────────────────────────────────────── */
+
+.uploads-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+.uploads-head .actions {
+  display: flex;
+  gap: var(--s2);
+  margin-left: auto;
+}
+.upload-stage {
+  margin-bottom: var(--s5);
+  max-width: 980px;
+}
+.upload-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 44vw), 1fr));
+  gap: var(--s3);
+}
+.upload-grid li {
+  position: relative;
+}
+.upload-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  background: var(--sheet);
+  overflow: hidden;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  box-shadow: var(--shadow-1);
+  transition:
+    transform 0.2s var(--ease),
+    box-shadow 0.2s var(--ease),
+    border-color 0.2s;
+}
+.upload-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-2);
+}
+.upload-card:disabled {
+  cursor: default;
+}
+.upload-grid li.current .upload-card {
+  border-color: var(--signal);
+  box-shadow:
+    0 0 0 2px var(--signal),
+    var(--shadow-1);
+}
+.thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: var(--board);
+  background-repeat: no-repeat;
+}
+.thumb.empty {
+  background-image: linear-gradient(135deg, var(--board) 0 60%, var(--board-2) 60%);
+}
+.upload-card .tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: var(--signal);
+  color: #fff;
+  font: 700 12px/1 var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 7px 3px;
+  border-radius: 4px;
+}
+.upload-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px 11px;
+}
+.upload-meta b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.upload-meta .pill {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.card-delete {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 4px;
+  background: rgba(14, 14, 16, 0.6);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.card-delete:hover {
+  background: var(--danger);
+  color: #fff;
+}
+.upload-grid li:hover .card-delete,
+.card-delete:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .card-delete {
+    opacity: 1;
+  }
+}
+.upload-queue {
+  list-style: none;
+  margin: 0 0 var(--s4);
+  padding: var(--s3) var(--s4);
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.upload-queue li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(80px, 200px) 60px;
+  align-items: center;
+  gap: var(--s3);
+  font-size: 14px;
+}
+.upload-queue li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.upload-queue li.muted {
+  display: block;
+}
+
+/* Choice cards (segmented control) and the drop zone in forms. */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  background: var(--sheet);
+}
+.seg button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 0;
+  border-right: 1px solid var(--rule);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+}
+.seg button:last-child {
+  border-right: 0;
+}
+.seg button small {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.seg button[aria-checked="true"] {
+  background: var(--board);
+  color: var(--on-board);
+  box-shadow: inset 0 -3px 0 var(--leaf-bright);
+}
+.seg button[aria-checked="true"] small {
+  color: var(--on-board-2);
+}
+.seg.small button {
+  white-space: nowrap;
+  padding: 6px 11px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  padding: var(--s5) var(--s4);
+  border: 2px dashed var(--rule-strong);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.dropzone .icon {
+  color: var(--signal);
+}
+.dropzone small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dropzone:hover,
+.dropzone.over {
+  border-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 5%, var(--sheet));
+}
+.dropzone:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ─── Compare ────────────────────────────────────────────────── */
+
+.compare-page {
+  max-width: 1480px;
+}
+.compare-page .page-head .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.cmp-stage {
+  display: grid;
+  gap: var(--s2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cmp-stage.stack {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 900px;
+  margin: 0 auto;
+}
+.cmp-stage.overlay {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1100px;
+  margin: 0 auto;
+  position: relative;
+}
+.cmp-stage.overlay .cmp-pane.over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cmp-stage.overlay .cmp-pane.over .cmp-video {
+  background: transparent;
+}
+.cmp-stage.overlay .cmp-pane.over .cmp-empty {
+  pointer-events: auto;
+}
+.cmp-video {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--stage);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+.cmp-video video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  cursor: pointer;
+}
+.cmp-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  width: 30px;
+  height: 34px;
+  padding-bottom: 7px;
+  display: grid;
+  place-items: center;
+  font: 800 16px/1 var(--display);
+  color: #fff;
+  background: var(--split);
+  clip-path: var(--plate);
+  pointer-events: none;
+}
+.cmp-stage.overlay .cmp-pane.over .cmp-badge {
+  left: auto;
+  right: 10px;
+}
+.cmp-badge.static {
+  position: static;
+  flex: none;
+}
+.cmp-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  border: 2px dashed #3a3a42;
+  border-radius: var(--radius-panel);
+  background: none;
+  color: var(--on-board-2);
+  font: 600 16px/1 var(--font);
+  cursor: pointer;
+}
+.cmp-empty:hover {
+  color: var(--on-board);
+  border-color: var(--leaf-bright);
+}
+.cmp-empty .icon {
+  color: var(--leaf-bright);
+}
+.cmp-error {
+  position: absolute;
+  inset: auto 0 0;
+  margin: 0;
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #ffb4ab;
+}
+.cmp-transport {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s3) 0;
+  padding: 10px var(--s3);
+  background: var(--board);
+  color: var(--on-board);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-2);
+}
+.cmp-transport .btn:not(.primary) {
+  background: var(--board-2);
+  border-color: #33333b;
+  color: var(--on-board);
+  box-shadow: none;
+}
+.cmp-transport .btn:not(.primary):hover {
+  background: var(--board-3);
+}
+.cmp-transport .seg {
+  background: var(--board-2);
+  border-color: #33333b;
+}
+.cmp-transport .seg button {
+  color: var(--on-board-2);
+  border-color: #33333b;
+}
+.cmp-transport .seg button[aria-checked="true"] {
+  background: var(--leaf-bright);
+  color: #fff;
+  box-shadow: none;
+}
+.cmp-transport .toggle {
+  font-size: 14px;
+  font-weight: 600;
+  margin-left: auto;
+}
+.cmp-control-grid {
+  display: grid;
+  gap: var(--s3);
+}
+.cmp-control-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cmp-controls {
+  scroll-margin-bottom: 96px; /* clear of the sticky transport bar */
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  padding: var(--s3);
+  box-shadow: var(--shadow-1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cmp-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cmp-title > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cmp-title b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmp-scrub {
+  position: relative;
+}
+.cmp-scrub input {
+  width: 100%;
+  accent-color: var(--signal);
+}
+.cmp-mark {
+  position: absolute;
+  top: -3px;
+  width: 3px;
+  height: 22px;
+  margin-left: -1.5px;
+  background: var(--signal);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.cmp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.cmp-row .btn[aria-pressed="true"] {
+  background: var(--board);
+  color: var(--on-board);
+  border-color: var(--board);
+}
+.cmp-row .time {
+  margin-left: auto;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.cmp-help {
+  font-size: 13.5px;
+  max-width: 900px;
+  margin-top: var(--s4);
+}
+.pick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 46vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pick-list button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pick-list button:hover {
+  border-color: var(--signal);
+}
+.pick-list.thumbs button {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.pick-list.thumbs .thumb {
+  width: 112px;
+  flex: none;
+  border-radius: 4px;
+}
+.pick-list.thumbs span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .cmp-stage,
+  .cmp-control-grid.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* On a phone the bar would cover the second video, so it scrolls with the page. */
+  .cmp-transport {
+    position: static;
+  }
+  .cmp-transport .toggle {
+    margin-left: 0;
+  }
+  .seg {
+    display: flex;
+  }
+}

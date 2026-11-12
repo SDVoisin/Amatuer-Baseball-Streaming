@@ -23,6 +23,8 @@ const ACTIONS: { to: string; icon: IconName; title: string; sub: string }[] = [
   { to: "/dev/strength?log=1", icon: "strength", title: "Log a lift", sub: "Weight and reps to an estimated max" },
   { to: "/dev/trackman/new?kind=bullpen", icon: "trackman", title: "Enter a bullpen", sub: "From the TrackMan report" },
   { to: "/dev/trackman/new?kind=hitting", icon: "video", title: "Enter a hitting session", sub: "Exit velo, launch, distance" },
+  { to: "/compare", icon: "compare", title: "Compare swings", sub: "Two videos side by side, slowed down" },
+  { to: "/dev/discipline", icon: "discipline", title: "Plate discipline", sub: "Chase, zone swing, PD score" },
 ];
 
 const greeting = () => {

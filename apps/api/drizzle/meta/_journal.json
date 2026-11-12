@@ -43,6 +43,13 @@
       "when": 1793999777711,
       "tag": "0005_render_layout",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794503680014,
+      "tag": "0006_upload_compare",
+      "breakpoints": true
     }
   ]
 }

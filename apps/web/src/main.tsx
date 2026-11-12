@@ -5,6 +5,7 @@ import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from "react-rout
 import { ApiError } from "./api";
 import { AppHeader } from "./components/AppShell";
 import { ClipsPage } from "./pages/Clips";
+import { ComparePage } from "./pages/Compare";
 import { FieldsPage } from "./pages/Fields";
 import { OverlayPage } from "./pages/Overlay";
 import { GamePage } from "./pages/Game";
@@ -74,6 +75,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/games" element={<GamesPage />} />
               <Route path="/games/:id/*" element={<GamePage />} />
               <Route path="/clips" element={<ClipsPage />} />
+              <Route path="/compare" element={<ComparePage />} />
               <Route path="/players" element={<PlayersPage />} />
               <Route path="/players/:id/*" element={<PlayerPage />} />
               <Route path="/playlists" element={<PlaylistsPage />} />

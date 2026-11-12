@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router";
-import { DevVideos, PlayerTesting, PlayerTrackman } from "./PlayerDev";
+import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
+import { PlayerTesting, PlayerTrackman } from "./PlayerDev";
+import { PlayerUploads } from "./PlayerUploads";
 import { DisciplineTab } from "./PlayerDiscipline";
 import { type Clip, type PlaylistT, type Profile, api, qs } from "../api";
 import { ClipPlaylist } from "../components/ClipPlaylist";
@@ -70,7 +71,7 @@ export function PlayerPage() {
         {can.coach && <Route path="testing" element={<PlayerTesting playerId={id} />} />}
         {can.coach && <Route path="trackman" element={<PlayerTrackman playerId={id} />} />}
         <Route path="development" element={<Navigate to={`/players/${id}/testing`} replace />} />
-        <Route path="video" element={<VideoTab playerId={id} isPitcher={isPitcher} hasBatting={Boolean(d.batting)} />} />
+        <Route path="video" element={<VideoTab playerId={id} playerName={`${d.player.firstName} ${d.player.lastName}`} isPitcher={isPitcher} hasBatting={Boolean(d.batting)} />} />
         <Route path="games" element={<GameLog d={d} />} />
         <Route path="discipline" element={<DisciplineTab playerId={id} />} />
         <Route path="charts" element={<Charts playerId={id} />} />
@@ -248,9 +249,12 @@ function Overview({ d }: { d: Profile }) {
   );
 }
 
-function VideoTab({ playerId, isPitcher, hasBatting }: { playerId: string; isPitcher: boolean; hasBatting: boolean }) {
-  const { can } = useSession();
-  const [mode, setMode] = useState<"batting" | "pitching" | "defense" | "development">(hasBatting || !isPitcher ? "batting" : "pitching");
+function VideoTab({ playerId, playerName, isPitcher, hasBatting }: { playerId: string; playerName: string; isPitcher: boolean; hasBatting: boolean }) {
+  // ?show=uploads opens straight onto uploaded video.
+  const [search] = useSearchParams();
+  const [mode, setMode] = useState<"batting" | "pitching" | "defense" | "development">(
+    search.get("show") === "uploads" ? "development" : hasBatting || !isPitcher ? "batting" : "pitching",
+  );
   const params: Record<string, string> =
     mode === "batting"
       ? { batterId: playerId, kind: "plate_appearance" }
@@ -276,11 +280,9 @@ function VideoTab({ playerId, isPitcher, hasBatting }: { playerId: string; isPit
         <button type="button" className="chip" aria-pressed={mode === "defense"} onClick={() => setMode("defense")}>
           In the field
         </button>
-        {can.coach && (
-          <button type="button" className="chip" aria-pressed={mode === "development"} onClick={() => setMode("development")}>
-            Development
-          </button>
-        )}
+        <button type="button" className="chip" aria-pressed={mode === "development"} onClick={() => setMode("development")}>
+          Uploaded
+        </button>
         {mode !== "development" && (
           <Link className="btn small" to={`/clips?${new URLSearchParams(params)}`} style={{ marginLeft: "auto" }}>
             Filter in video search
@@ -288,7 +290,7 @@ function VideoTab({ playerId, isPitcher, hasBatting }: { playerId: string; isPit
         )}
       </div>
       {mode === "development" ? (
-        <DevVideos playerId={playerId} />
+        <PlayerUploads playerId={playerId} playerName={playerName} />
       ) : q.isLoading ? (
         <p className="muted">Loading clips…</p>
       ) : (

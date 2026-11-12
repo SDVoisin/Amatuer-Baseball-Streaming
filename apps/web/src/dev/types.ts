@@ -79,6 +79,13 @@ export interface DevVideo {
   id: string;
   playerId: string;
   kind: string;
+  /** development | highlight */
+  category: string;
+  /** Also visible to the player and their parents. */
+  shared: boolean;
+  /** The key moment (contact, release…) in ms, for lining videos up when comparing. */
+  markMs: number | null;
+  fps: number | null;
   title: string;
   recordedOn: string;
   notes: string | null;

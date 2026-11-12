@@ -40,6 +40,7 @@ function useDestinations() {
   // Places Find can jump to that aren't in the header.
   const extra: Dest[] = can.coach
     ? [
+        { to: "/compare", label: "Compare videos", icon: "compare", hint: "Two swings or deliveries side by side, in slow motion" },
         { to: "/dev/testing", label: "Testing", icon: "testing", hint: "Development" },
         { to: "/dev/strength", label: "Strength", icon: "strength", hint: "Development" },
         { to: "/dev/trackman", label: "TrackMan", icon: "trackman", hint: "Development" },

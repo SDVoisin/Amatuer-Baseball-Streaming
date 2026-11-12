@@ -18,6 +18,7 @@
  *   GET    /api/tm-sessions   POST …   GET/PATCH/DELETE /api/tm-sessions/:id
  *   POST   /api/tm-sessions/:id/files?filename= raw image/PDF body
  *   DELETE /api/dev-files/:id
+ *   GET    /api/players/:id/uploads             uploaded videos (staff: all; player and family: shared ones)
  *   POST   /api/players/:id/dev-videos          then PUT …/upload?offset=, POST …/complete
  *   GET/PATCH/DELETE /api/dev-videos/:id
  */
@@ -31,6 +32,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   DEV_VIDEO_KINDS,
+  UPLOAD_CATEGORIES,
   LIFTS,
   METRIC_BY_KEY,
   TEST_METRICS,
@@ -42,7 +44,7 @@ import {
   testEventSchema,
   tmSessionSchema,
 } from "@diamond/shared";
-import { HttpError, requireRole, signMediaToken } from "../auth.js";
+import { HttpError, assertCanViewPlayer, isStaff, requireRole, requireUser, signMediaToken } from "../auth.js";
 import { schema as s } from "../db/client.js";
 import { enqueue } from "../jobs.js";
 import { SPRITE, ensureDir, fileSize, paths } from "../video/storage.js";
@@ -83,7 +85,6 @@ export function devVideoPlayback(v: { id: string; status: string; durationMs: nu
 export async function developmentRoutes(app: FastifyInstance) {
   const { db } = app.deps;
 
-  /** Teams of the most recent season, each with its players. */
   /**
    * The season development work is entered against: the newest season that has players on its
    * rosters. A newer season that's been added but not filled in yet doesn't hide everyone.
@@ -650,6 +651,20 @@ export async function developmentRoutes(app: FastifyInstance) {
     return v;
   };
 
+  /**
+   * A player's uploaded videos: development video and clipped highlights. Staff see everything;
+   * the player and their parents see the ones marked as shared once they're ready.
+   */
+  app.get("/api/players/:id/uploads", async (req) => {
+    const user = requireUser(req);
+    const { id } = idParam.parse(req.params);
+    const staffer = isStaff(user);
+    if (!staffer) await assertCanViewPlayer(db, user, id);
+    const where = staffer ? eq(s.devVideos.playerId, id) : and(eq(s.devVideos.playerId, id), eq(s.devVideos.shared, true), eq(s.devVideos.status, "ready"));
+    const videos = await db.select().from(s.devVideos).where(where).orderBy(desc(s.devVideos.recordedOn), desc(s.devVideos.createdAt));
+    return { videos: videos.map(videoView) };
+  });
+
   app.post("/api/players/:id/dev-videos", async (req) => {
     const user = staff(req);
     const { id } = idParam.parse(req.params);
@@ -658,6 +673,8 @@ export async function developmentRoutes(app: FastifyInstance) {
         filename: z.string().min(1).max(255).regex(VIDEO_EXT, "Upload a video file (mp4, mov…)"),
         sizeBytes: z.number().int().positive().max(20 * 1024 ** 3),
         kind: z.enum(DEV_VIDEO_KINDS.map((k) => k.key) as [string, ...string[]]),
+        category: z.enum(UPLOAD_CATEGORIES.map((k) => k.key) as [string, ...string[]]).default("development"),
+        shared: z.boolean().default(false),
         title: z.string().trim().min(1).max(120),
         recordedOn: z.string().date(),
         notes: z.string().max(2000).nullish(),
@@ -668,7 +685,7 @@ export async function developmentRoutes(app: FastifyInstance) {
     if (!p) throw new HttpError(404, "Player not found");
     const [video] = await db
       .insert(s.devVideos)
-      .values({ playerId: id, kind: body.kind, title: body.title, recordedOn: body.recordedOn, notes: body.notes, tmSessionId: body.tmSessionId, originalFilename: body.filename, sizeBytes: body.sizeBytes, createdBy: user.id })
+      .values({ playerId: id, kind: body.kind, category: body.category, shared: body.shared, title: body.title, recordedOn: body.recordedOn, notes: body.notes, tmSessionId: body.tmSessionId, originalFilename: body.filename, sizeBytes: body.sizeBytes, createdBy: user.id })
       .returning();
     await ensureDir(paths.assetDir(video!.id));
     await fs.writeFile(paths.master(video!.id, video!.originalFilename), "");
@@ -676,9 +693,14 @@ export async function developmentRoutes(app: FastifyInstance) {
   });
 
   app.get("/api/dev-videos/:id", async (req) => {
-    staff(req);
+    const user = requireUser(req);
     const { id } = idParam.parse(req.params);
-    return { video: videoView(await getVideo(id)) };
+    const v = await getVideo(id);
+    if (!isStaff(user)) {
+      if (!v.shared) throw new HttpError(404, "Video not found");
+      await assertCanViewPlayer(db, user, v.playerId);
+    }
+    return { video: videoView(v) };
   });
 
   app.put("/api/dev-videos/:id/upload", async (req) => {
@@ -719,6 +741,9 @@ export async function developmentRoutes(app: FastifyInstance) {
     const body = z
       .object({
         kind: z.enum(DEV_VIDEO_KINDS.map((k) => k.key) as [string, ...string[]]).optional(),
+        category: z.enum(UPLOAD_CATEGORIES.map((k) => k.key) as [string, ...string[]]).optional(),
+        shared: z.boolean().optional(),
+        markMs: z.number().int().min(0).max(24 * 3600_000).nullish(),
         title: z.string().trim().min(1).max(120).optional(),
         recordedOn: z.string().date().optional(),
         notes: z.string().max(2000).nullish(),

@@ -728,6 +728,13 @@ export const devVideos = pgTable(
       .references(() => players.id, { onDelete: "cascade" }),
     /** pitching | hitting | fielding | catching | strength | other */
     kind: text("kind").notNull(),
+    /** development (training, bullpens, cage work) | highlight (clipped game highlights, e.g. last season's) */
+    category: text("category").notNull().default("development"),
+    /** Also visible to the player and their parents; otherwise staff only. */
+    shared: boolean("shared").notNull().default(false),
+    /** The key moment (contact, release…) in ms from the start, used to line videos up when comparing. */
+    markMs: integer("mark_ms"),
+    fps: doublePrecision("fps"),
     title: text("title").notNull(),
     recordedOn: date("recorded_on").notNull(),
     notes: text("notes"),

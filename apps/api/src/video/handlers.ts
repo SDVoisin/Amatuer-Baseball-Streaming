@@ -72,7 +72,7 @@ export const transcodeDevVideo: JobHandler = async (db, payload) => {
     const spriteCount = await makeSprites(master, paths.spritesDir(videoId));
     await db
       .update(s.devVideos)
-      .set({ status: "ready", durationMs: info.durationMs, width: info.width, height: info.height, hasAudio: info.hasAudio, spriteCount })
+      .set({ status: "ready", durationMs: info.durationMs, width: info.width, height: info.height, hasAudio: info.hasAudio, fps: info.fps, spriteCount })
       .where(eq(s.devVideos.id, videoId));
     if (!config.keepOriginals) await fs.rm(master, { force: true });
   } catch (err) {

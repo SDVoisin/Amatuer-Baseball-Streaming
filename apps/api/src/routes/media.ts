@@ -5,7 +5,7 @@
  *   /media/<token>/<assetId>/hls/seg_00012.ts
  *   /media/<token>/<assetId>/clip/12-17.m3u8     just the segments one clip needs
  *   /media/<token>/multi/<a>.40-44~<b>.0-2.m3u8  a clip that runs from one file into the next
- *   /media/<token>/<assetId>/sprites/sprite_000.jpg
+ *   /media/<token>/<assetId>/sprites/sprite_001.jpg
  *   /media/<token>/render/<renderId>.mp4         rendered clip or reel (Range requests supported)
  */
 import { createReadStream } from "node:fs";

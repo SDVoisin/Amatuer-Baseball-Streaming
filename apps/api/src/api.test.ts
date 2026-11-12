@@ -603,3 +603,45 @@ describe("development roster season", () => {
     await db.execute(sql`delete from seasons where year = 2099`);
   });
 });
+
+describe("uploaded video", () => {
+  it("uploads several clips, shares highlights with the family, and remembers a key moment", async () => {
+    const coach = await login("coach@example.com");
+    const player = await login("player@example.com");
+    const me = (await app.inject({ method: "GET", url: "/api/auth/me", headers: player })).json();
+    const pid = me.playerIds[0] as string;
+    const make = async (body: Record<string, unknown>) =>
+      (
+        await app.inject({
+          method: "POST",
+          url: `/api/players/${pid}/dev-videos`,
+          headers: coach,
+          payload: { filename: "swing.mp4", sizeBytes: 4, kind: "hitting", title: "Swing", recordedOn: "2025-07-01", ...body },
+        })
+      ).json().video;
+    const highlight = await make({ category: "highlight", shared: true, title: "Double vs Mets" });
+    const cage = await make({ title: "Cage, side view" });
+    expect(highlight).toMatchObject({ category: "highlight", shared: true });
+    expect(cage).toMatchObject({ category: "development", shared: false });
+
+    // Staff see both, even while uploading.
+    const staffList = (await app.inject({ method: "GET", url: `/api/players/${pid}/uploads`, headers: coach })).json().videos;
+    expect(staffList.map((v: { id: string }) => v.id)).toEqual(expect.arrayContaining([highlight.id, cage.id]));
+    // The family only sees shared videos once they're ready.
+    const famBefore = (await app.inject({ method: "GET", url: `/api/players/${pid}/uploads`, headers: player })).json().videos;
+    expect(famBefore.find((v: { id: string }) => v.id === highlight.id)).toBeUndefined();
+    await db.execute(sql`update dev_videos set status = 'ready', duration_ms = 4000 where id in (${highlight.id}, ${cage.id})`);
+    const famAfter = (await app.inject({ method: "GET", url: `/api/players/${pid}/uploads`, headers: player })).json().videos;
+    expect(famAfter.map((v: { id: string }) => v.id)).toEqual([highlight.id]);
+    expect((await app.inject({ method: "GET", url: `/api/dev-videos/${highlight.id}`, headers: player })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: `/api/dev-videos/${cage.id}`, headers: player })).statusCode).toBe(404);
+    // Only staff upload or change videos.
+    expect((await app.inject({ method: "PATCH", url: `/api/dev-videos/${highlight.id}`, headers: player, payload: { markMs: 1 } })).statusCode).toBe(403);
+
+    const marked = await app.inject({ method: "PATCH", url: `/api/dev-videos/${highlight.id}`, headers: coach, payload: { markMs: 1234 } });
+    expect(marked.json().video.markMs).toBe(1234);
+    const unshare = await app.inject({ method: "PATCH", url: `/api/dev-videos/${highlight.id}`, headers: coach, payload: { shared: false } });
+    expect(unshare.json().video.shared).toBe(false);
+    expect((await app.inject({ method: "GET", url: `/api/players/${pid}/uploads`, headers: player })).json().videos).toEqual([]);
+  });
+});
