@@ -589,3 +589,17 @@ describe("finding players", () => {
     expect(await find("100%")).toEqual([]);
   });
 });
+
+describe("development roster season", () => {
+  it("skips a newer season that has no players yet", async () => {
+    const coach = await login("coach@example.com");
+    const before = (await app.inject({ method: "GET", url: "/api/dev/roster", headers: coach })).json();
+    expect(before.players.length).toBeGreaterThan(0);
+    const league = (await db.execute(sql`select id from leagues limit 1`)).rows[0] as { id: string };
+    await db.execute(sql`insert into seasons (league_id, name, year) values (${league.id}, 'Next year', 2099)`);
+    const after = (await app.inject({ method: "GET", url: "/api/dev/roster", headers: coach })).json();
+    expect(after.season.id).toBe(before.season.id);
+    expect(after.players.length).toBe(before.players.length);
+    await db.execute(sql`delete from seasons where year = 2099`);
+  });
+});

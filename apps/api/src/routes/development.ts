@@ -84,8 +84,21 @@ export async function developmentRoutes(app: FastifyInstance) {
   const { db } = app.deps;
 
   /** Teams of the most recent season, each with its players. */
+  /**
+   * The season development work is entered against: the newest season that has players on its
+   * rosters. A newer season that's been added but not filled in yet doesn't hide everyone.
+   */
   async function currentRoster() {
-    const [season] = await db.select().from(s.seasons).orderBy(desc(s.seasons.year), desc(s.seasons.createdAt)).limit(1);
+    const seasons = await db.select().from(s.seasons).orderBy(desc(s.seasons.year), desc(s.seasons.createdAt));
+    const filled = new Set(
+      (
+        await db
+          .selectDistinct({ seasonId: s.teams.seasonId })
+          .from(s.rosterEntries)
+          .innerJoin(s.teams, eq(s.teams.id, s.rosterEntries.teamId))
+      ).map((r) => r.seasonId),
+    );
+    const season = seasons.find((x) => filled.has(x.id)) ?? seasons[0];
     if (!season) return { season: null, teams: [], players: [] };
     const teams = await db.select().from(s.teams).where(eq(s.teams.seasonId, season.id)).orderBy(asc(s.teams.name));
     const rows = teams.length

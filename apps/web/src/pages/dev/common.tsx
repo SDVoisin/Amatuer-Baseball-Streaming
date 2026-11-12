@@ -41,7 +41,7 @@ export function PlayerSelect({
   const players = (roster?.players ?? []).filter(filter ?? (() => true));
   return (
     <select id={id} value={value} onChange={(e) => onChange(e.target.value)} required>
-      <option value="">Choose a player…</option>
+      <option value="">{roster && !roster.players.length ? "No rostered players yet: add them under Manage, Teams and rosters" : "Choose a player…"}</option>
       {(roster?.teams ?? []).map((t) => {
         const list = players.filter((p) => p.teamId === t.id);
         if (!list.length) return null;
