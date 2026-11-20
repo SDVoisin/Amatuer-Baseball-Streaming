@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
 import { PlayerTesting, PlayerTrackman } from "./PlayerDev";
 import { PlayerUploads } from "./PlayerUploads";
+import { PastStatLines } from "./dev/PastStats";
 import { DisciplineTab } from "./PlayerDiscipline";
 import { type Clip, type PlaylistT, type Profile, api, qs } from "../api";
 import { ClipPlaylist } from "../components/ClipPlaylist";
@@ -113,7 +114,8 @@ function Overview({ d }: { d: Profile }) {
     <>
       {!b && !pt && (
         <div className="empty" style={{ marginBottom: "var(--s5)" }}>
-          No game stats yet. They appear once this player's games are tagged.
+          No game stats in this system yet. They appear once this player's games are tagged.
+          {can.coach && " Past GameChanger stats show further down when a sheet includes this player."}
           {can.coach && (
             <div className="row" style={{ justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
               <Link className="btn" to={`/players/${d.player.id}/testing`}>
@@ -217,6 +219,7 @@ function Overview({ d }: { d: Profile }) {
           )}
         </section>
       )}
+      {can.coach && <PastStatLines playerId={d.player.id} />}
       {(isGuardian || can.admin) && (
         <section className="section panel stack" style={{ maxWidth: 640 }}>
           <h3>Consent</h3>

@@ -3314,3 +3314,162 @@ table.stats tr.selected td {
     display: flex;
   }
 }
+
+/* ─── Past stats (GameChanger sheets) ─────────────────────────── */
+
+dialog.wide {
+  max-width: min(1040px, 96vw);
+}
+.howto {
+  margin: 0;
+  padding-left: 1.3em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.paste-box {
+  width: 100%;
+  font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  white-space: pre;
+  resize: vertical;
+}
+.sheet-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: var(--s3);
+}
+.sheet-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: var(--s3) var(--s4) var(--s4);
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-1);
+  color: inherit;
+  text-decoration: none;
+  overflow: hidden;
+  transition:
+    transform 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
+}
+.sheet-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: linear-gradient(var(--leaf-deep) 0 50%, var(--leaf-bright) 50% 100%);
+}
+.sheet-card:hover {
+  color: inherit;
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-2);
+}
+.sheet-card b {
+  font-weight: 600;
+}
+.sheet-kind {
+  font: 700 13px/1 var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+.stat-sheet {
+  max-height: 72vh;
+}
+.stat-sheet .sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--sheet);
+  box-shadow: 1px 0 0 var(--rule);
+  text-align: left;
+}
+.stat-sheet thead .sticky-col {
+  z-index: 3;
+}
+.stat-sheet tbody tr:hover .sticky-col {
+  background: #f6f6f8;
+}
+.stat-sheet tbody th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.stat-sheet .group-row th {
+  border-bottom: 1px solid var(--rule);
+  color: var(--signal);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.stat-sheet thead tr.group-row + tr th {
+  top: 31px;
+}
+.sheet-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sheet-name select {
+  max-width: 200px;
+  font-weight: 400;
+}
+.sheet-name .btn {
+  padding: 2px 4px;
+  opacity: 0.5;
+}
+.sheet-name .btn:hover {
+  opacity: 1;
+}
+tr.total-row th,
+tr.total-row td,
+.stat-sheet tr.total-row .sticky-col {
+  font-weight: 700;
+  border-top: 2px solid var(--ink);
+  background: var(--paper);
+}
+.past-line table.stats th:first-child,
+.past-line table.stats td:first-child {
+  text-align: right;
+}
+.sheet-preview {
+  max-height: 46vh;
+}
+.sheet-preview select {
+  max-width: 220px;
+}
+.linked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.linked .icon {
+  color: var(--gain, #2e9d4f);
+}
+.past-line h3 {
+  font-size: 18px;
+}
+@media (max-width: 600px) {
+  /* Keep the name column narrow on a phone so the stats have room. */
+  .stat-sheet .sheet-name small,
+  .stat-sheet .sheet-name .btn {
+    display: none;
+  }
+  .stat-sheet tbody th.sticky-col {
+    max-width: 128px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stat-sheet .sheet-name select {
+    max-width: 110px;
+  }
+}

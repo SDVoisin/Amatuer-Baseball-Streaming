@@ -791,3 +791,48 @@ export const jobs = pgTable(
   },
   (t) => [index("jobs_ready").on(t.status, t.runAt).where(sql`status = 'queued'`)],
 );
+
+/**
+ * A past season's team stat table pasted in from GameChanger (or any spreadsheet), kept as a
+ * reference exactly as it was shown. Columns are the sheet's headings in order.
+ */
+export const statSheets = pgTable(
+  "stat_sheets",
+  {
+    id: id(),
+    title: text("title").notNull(),
+    /** As written on the sheet, e.g. "17U" (the team may not exist in this system). */
+    teamName: text("team_name").notNull(),
+    /** e.g. "2025" or "2025 summer" */
+    seasonLabel: text("season_label").notNull(),
+    /** batting | pitching | fielding | mixed */
+    kind: text("kind").notNull(),
+    /** gamechanger | other */
+    source: text("source").notNull().default("gamechanger"),
+    /** [{ label, group }] */
+    columns: jsonb("columns").notNull(),
+    notes: text("notes"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("stat_sheets_season").on(t.seasonLabel)],
+);
+
+/** One line of a stat sheet: a player (linked when we know who it is) or the team totals. */
+export const statSheetRows = pgTable(
+  "stat_sheet_rows",
+  {
+    id: id(),
+    sheetId: uuid("sheet_id")
+      .notNull()
+      .references(() => statSheets.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    playerId: uuid("player_id").references(() => players.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    jersey: text("jersey"),
+    /** The cells in column order, as text. */
+    values: jsonb("values").notNull(),
+    total: boolean("total").notNull().default(false),
+  },
+  (t) => [index("stat_sheet_rows_sheet").on(t.sheetId, t.position), index("stat_sheet_rows_player").on(t.playerId)],
+);

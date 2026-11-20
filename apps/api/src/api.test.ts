@@ -645,3 +645,68 @@ describe("uploaded video", () => {
     expect((await app.inject({ method: "GET", url: `/api/players/${pid}/uploads`, headers: player })).json().videos).toEqual([]);
   });
 });
+
+describe("past stat sheets", () => {
+  it("matches pasted rows to players, saves the sheet, and shows a player's lines", async () => {
+    const coach = await login("coach@example.com");
+    const p = (await db.execute(sql`select id, first_name as f, last_name as l from players order by created_at limit 1`)).rows[0] as { id: string; f: string; l: string };
+    const rows = [
+      { name: `${p.f} ${p.l}`, first: p.f, last: p.l, jersey: null },
+      { name: "Nobody Atall", first: "Nobody", last: "Atall", jersey: "99" },
+    ];
+    const m = (await app.inject({ method: "POST", url: "/api/stat-sheets/match", headers: coach, payload: { rows } })).json();
+    expect(m.matches[0]).toMatchObject({ playerId: p.id });
+    expect(m.matches[1]).toBeNull();
+
+    const columns = [
+      { label: "AVG", group: "Batting" },
+      { label: "OBP", group: "Batting" },
+    ];
+    const save = await app.inject({
+      method: "POST",
+      url: "/api/stat-sheets",
+      headers: coach,
+      payload: {
+        teamName: "17U",
+        seasonLabel: "2025",
+        kind: "batting",
+        columns,
+        rows: [
+          { name: rows[0]!.name, values: [".317", ".410"], playerId: p.id },
+          { name: "Nobody Atall", jersey: "99", values: [".250", ".300"] },
+          { name: "Team totals", values: [".271", ".360"], total: true, playerId: p.id },
+        ],
+      },
+    });
+    expect(save.statusCode).toBe(200);
+    const sheet = save.json().sheet;
+    expect(sheet.title).toBe("17U batting, 2025");
+
+    const list = (await app.inject({ method: "GET", url: "/api/stat-sheets", headers: coach })).json().sheets;
+    expect(list.find((x: { id: string }) => x.id === sheet.id)).toMatchObject({ players: 2, linked: 1 });
+
+    const detail = (await app.inject({ method: "GET", url: `/api/stat-sheets/${sheet.id}`, headers: coach })).json();
+    expect(detail.rows.map((r: { playerName: string | null; total: boolean }) => [r.playerName, r.total])).toEqual([
+      [`${p.f} ${p.l}`, false],
+      [null, false],
+      [null, true],
+    ]);
+    // Link the unknown row by hand, then unlink it; the totals line can't be linked.
+    const unknown = detail.rows[1];
+    expect((await app.inject({ method: "PATCH", url: `/api/stat-sheet-rows/${unknown.id}`, headers: coach, payload: { playerId: p.id } })).json().row.playerId).toBe(p.id);
+    expect((await app.inject({ method: "PATCH", url: `/api/stat-sheet-rows/${unknown.id}`, headers: coach, payload: { playerId: null } })).json().row.playerId).toBeNull();
+    expect((await app.inject({ method: "PATCH", url: `/api/stat-sheet-rows/${detail.rows[2].id}`, headers: coach, payload: { playerId: p.id } })).statusCode).toBe(400);
+
+    const lines = (await app.inject({ method: "GET", url: `/api/players/${p.id}/stat-sheets`, headers: coach })).json().lines;
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ values: [".317", ".410"], sheet: { seasonLabel: "2025", columns } });
+
+    // Staff only.
+    const player = await login("player@example.com");
+    expect((await app.inject({ method: "GET", url: "/api/stat-sheets", headers: player })).statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: `/api/players/${p.id}/stat-sheets`, headers: player })).statusCode).toBe(403);
+
+    expect((await app.inject({ method: "DELETE", url: `/api/stat-sheets/${sheet.id}`, headers: coach })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: `/api/players/${p.id}/stat-sheets`, headers: coach })).json().lines).toEqual([]);
+  });
+});

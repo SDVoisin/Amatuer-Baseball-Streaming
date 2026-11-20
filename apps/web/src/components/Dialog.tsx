@@ -6,8 +6,11 @@ export function Dialog({
   onClose,
   children,
   footer,
+  wide,
 }: {
   open: boolean;
+  /** For tables: a wider dialog. */
+  wide?: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
@@ -25,7 +28,7 @@ export function Dialog({
     if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog ref={ref} onClose={onClose} aria-labelledby="dlg-title">
+    <dialog ref={ref} onClose={onClose} aria-labelledby="dlg-title" className={wide ? "wide" : undefined}>
       {open && (
         <>
           <div className="dlg-head">

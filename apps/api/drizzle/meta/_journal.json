@@ -50,6 +50,13 @@
       "when": 1794503680014,
       "tag": "0006_upload_compare",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795148168716,
+      "tag": "0007_stat_sheets",
+      "breakpoints": true
     }
   ]
 }

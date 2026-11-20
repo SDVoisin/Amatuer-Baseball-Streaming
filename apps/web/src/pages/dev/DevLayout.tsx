@@ -1,11 +1,12 @@
 /**
- * Development: the organization overview, testing events, strength, TrackMan sessions and plate
- * discipline.
+ * Development: the organization overview, testing events, strength, TrackMan sessions, plate
+ * discipline and past seasons' GameChanger stats.
  * Staff only.
  */
 import { NavLink, Navigate, Route, Routes } from "react-router";
 import { useSession } from "../../session";
 import { DisciplinePage } from "./Discipline";
+import { PastStatsPage, StatSheetPage } from "./PastStats";
 import { DevOverview } from "./Overview";
 import { StrengthPage } from "./Strength";
 import { TestEventPage, TestingPage } from "./Testing";
@@ -27,6 +28,7 @@ export function DevelopmentPage() {
         <NavLink to="/dev/strength">Strength</NavLink>
         <NavLink to="/dev/trackman">TrackMan</NavLink>
         <NavLink to="/dev/discipline">Plate discipline</NavLink>
+        <NavLink to="/dev/stats">Past stats</NavLink>
       </nav>
       <Routes>
         <Route index element={<DevOverview />} />
@@ -37,6 +39,8 @@ export function DevelopmentPage() {
         <Route path="trackman/new" element={<TmSessionForm />} />
         <Route path="trackman/:id" element={<TmSessionPage />} />
         <Route path="discipline" element={<DisciplinePage />} />
+        <Route path="stats" element={<PastStatsPage />} />
+        <Route path="stats/:id" element={<StatSheetPage />} />
       </Routes>
     </main>
   );
