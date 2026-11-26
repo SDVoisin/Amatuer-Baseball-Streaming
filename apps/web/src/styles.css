@@ -3473,3 +3473,9 @@ tr.total-row td,
     max-width: 110px;
   }
 }
+table.stats tr.unlogged td:first-child {
+  color: var(--ink-2);
+}
+table.stats tr.unlogged td.muted {
+  text-align: left;
+}

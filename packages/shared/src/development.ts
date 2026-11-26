@@ -65,9 +65,16 @@ export const TEST_METRICS: MetricDef[] = [
 ];
 
 /** Lifts tracked as maxes. Stored as the estimated 1-rep max; the set that produced it is kept too. */
-export const LIFTS: { key: string; label: string }[] = [
-  { key: "back_squat", label: "Back squat" },
-  { key: "front_squat", label: "Front squat" },
+/**
+ * Lifts tracked as estimated 1-rep maxes. `core` lifts are the organization's main ones: every
+ * player profile lists them, logged or not, so it's clear what still needs a max.
+ */
+export const LIFTS: { key: string; label: string; core?: boolean }[] = [
+  { key: "back_squat", label: "Back squat", core: true },
+  { key: "back_box_squat", label: "Back box squat", core: true },
+  { key: "front_squat", label: "Front squat", core: true },
+  { key: "front_box_squat", label: "Front box squat", core: true },
+  { key: "barbell_reverse_lunge", label: "Barbell reverse lunge", core: true },
   { key: "trap_bar_deadlift", label: "Trap bar deadlift" },
   { key: "deadlift", label: "Deadlift" },
   { key: "bench_press", label: "Bench press" },
@@ -77,10 +84,11 @@ export const LIFTS: { key: string; label: string }[] = [
   { key: "pull_up", label: "Weighted pull-up (added)" },
   { key: "landmine_press", label: "Landmine press" },
 ];
+export const CORE_LIFTS = LIFTS.filter((l) => l.core);
 
 export const liftMetricKey = (lift: string) => `lift_${lift}`;
 export const LIFT_METRICS: MetricDef[] = LIFTS.map((l) =>
-  m({ key: liftMetricKey(l.key), label: l.label, short: l.label, unit: "lb", category: "strength", decimals: 0, aliases: [l.label.toLowerCase()], min: 0, max: 900 }),
+  m({ key: liftMetricKey(l.key), label: l.label, short: l.label, unit: "lb", category: "strength", decimals: 0, aliases: [l.label.toLowerCase(), l.label.toLowerCase().replace(/^barbell /, "")], min: 0, max: 900 }),
 );
 
 export const ALL_METRICS: MetricDef[] = [...TEST_METRICS, ...LIFT_METRICS];

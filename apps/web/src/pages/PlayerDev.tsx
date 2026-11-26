@@ -39,6 +39,11 @@ const LIFT_KEYS = new Set(LIFTS.map((l) => liftMetricKey(l.key)));
 export function PlayerTesting({ playerId }: { playerId: string }) {
   const q = useDevelopment(playerId);
   const [liftOpen, setLiftOpen] = useState(false);
+  const [liftChoice, setLiftChoice] = useState<string | undefined>(undefined);
+  const logLift = (lift?: string) => {
+    setLiftChoice(lift);
+    setLiftOpen(true);
+  };
   const [chart, setChart] = useState<string | null>(null);
   if (q.error) return <p className="error-text">{(q.error as Error).message}</p>;
   if (!q.data) return <p className="muted">Loading…</p>;
@@ -48,7 +53,9 @@ export function PlayerTesting({ playerId }: { playerId: string }) {
     byMetric.set(m.metric, [...(byMetric.get(m.metric) ?? []), m]);
   }
   const tests = [...byMetric.keys()].filter((k) => !LIFT_KEYS.has(k));
-  const lifts = [...byMetric.keys()].filter((k) => LIFT_KEYS.has(k));
+  // Lifts in the catalogue's order: the main lifts always, then any others with a max.
+  const lifts = LIFTS.map((l) => liftMetricKey(l.key)).filter((k) => byMetric.has(k));
+  const liftRows = LIFTS.filter((l) => l.core || byMetric.has(liftMetricKey(l.key))).map((l) => liftMetricKey(l.key));
   const shown = chart && byMetric.has(chart) ? chart : (tests.find((k) => (byMetric.get(k)?.length ?? 0) > 1) ?? tests[0] ?? null);
   const shownDef = shown ? METRIC_BY_KEY[shown] : undefined;
   const liftSeries: Series[] = lifts.map((k, i) => ({
@@ -149,56 +156,69 @@ export function PlayerTesting({ playerId }: { playerId: string }) {
           </div>
         </section>
       )}
-      {(lifts.length > 0 || tests.length > 0) && (
-        <section className="section">
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <h2 style={{ margin: 0 }}>Strength</h2>
-            <button className="btn" type="button" onClick={() => setLiftOpen(true)}>
-              Log a lift
-            </button>
-          </div>
-          {!lifts.length ? (
-            <p className="muted">No lifts logged yet.</p>
-          ) : (
-            <div className="grid-2" style={{ marginTop: 12 }}>
-              <div className="table-scroll">
-                <table className="stats">
-                  <thead>
-                    <tr>
-                      <th>Lift</th>
-                      <th>Est. 1RM</th>
-                      <th>Set</th>
-                      <th>Best</th>
-                      <th>Date</th>
+      <section className="section">
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <h2 style={{ margin: 0 }}>Strength</h2>
+          <button className="btn" type="button" onClick={() => logLift()}>
+            Log a lift
+          </button>
+        </div>
+        <div className={lifts.length ? "grid-2" : undefined} style={{ marginTop: 12 }}>
+          <div className="table-scroll">
+            <table className="stats">
+              <thead>
+                <tr>
+                  <th>Lift</th>
+                  <th>Est. 1RM</th>
+                  <th>Set</th>
+                  <th>Best</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {liftRows.map((k) => {
+                  const list = byMetric.get(k);
+                  const def = METRIC_BY_KEY[k]!;
+                  if (!list) {
+                    // A main lift with no max yet: say so, with a quick way to log it.
+                    return (
+                      <tr key={k} className="unlogged">
+                        <td>{def.label}</td>
+                        <td colSpan={3} className="muted">
+                          Not logged yet
+                        </td>
+                        <td>
+                          <button className="btn small" type="button" onClick={() => logLift(k.replace(/^lift_/, ""))} aria-label={`Log ${def.label}`}>
+                            Log
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  }
+                  const last = list.at(-1)!;
+                  return (
+                    <tr key={k}>
+                      <td>{def.label}</td>
+                      <td>{last.value} lb</td>
+                      <td>
+                        {last.detail?.weight ?? last.value} × {last.detail?.reps ?? 1}
+                      </td>
+                      <td>{Math.max(...list.map((m) => m.value))}</td>
+                      <td>{formatDay(last.date, { month: "short", day: "numeric", year: "2-digit" })}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {lifts.map((k) => {
-                      const list = byMetric.get(k)!;
-                      const last = list.at(-1)!;
-                      return (
-                        <tr key={k}>
-                          <td>{METRIC_BY_KEY[k]!.label}</td>
-                          <td>{last.value} lb</td>
-                          <td>
-                            {last.detail?.weight ?? last.value} × {last.detail?.reps ?? 1}
-                          </td>
-                          <td>{Math.max(...list.map((m) => m.value))}</td>
-                          <td>{formatDay(last.date, { month: "short", day: "numeric", year: "2-digit" })}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <div className="panel">
-                <TrendChart label="Estimated maxes over time" unit="lb" decimals={0} series={liftSeries} />
-              </div>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {lifts.length > 0 && (
+            <div className="panel">
+              <TrendChart label="Estimated maxes over time" unit="lb" decimals={0} series={liftSeries} />
             </div>
           )}
-        </section>
-      )}
-      <LogLiftDialog open={liftOpen} onClose={() => setLiftOpen(false)} playerId={playerId} />
+        </div>
+      </section>
+      <LogLiftDialog open={liftOpen} onClose={() => setLiftOpen(false)} playerId={playerId} lift={liftChoice} />
     </>
   );
 }

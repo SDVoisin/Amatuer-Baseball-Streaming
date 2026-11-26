@@ -174,16 +174,16 @@ export function StrengthPage() {
   );
 }
 
-export function LogLiftDialog({ open, onClose, teamId, playerId }: { open: boolean; onClose: () => void; teamId?: string; playerId?: string }) {
+export function LogLiftDialog({ open, onClose, teamId, playerId, lift }: { open: boolean; onClose: () => void; teamId?: string; playerId?: string; lift?: string }) {
   const roster = useRoster();
   const qc = useQueryClient();
   const { toast } = useSession();
-  const [f, setF] = useState({ playerId: playerId ?? "", date: today(), lift: "trap_bar_deadlift", weight: "", reps: "1" });
+  const [f, setF] = useState({ playerId: playerId ?? "", date: today(), lift: lift ?? "back_squat", weight: "", reps: "1" });
   // Each time the dialog opens it starts clean (keeping the lift and date, which repeat in a session).
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setF((x) => ({ ...x, playerId: playerId ?? "", weight: "", reps: "1" }));
+    if (open) setF((x) => ({ ...x, playerId: playerId ?? "", lift: lift ?? x.lift, weight: "", reps: "1" }));
   }
   const weight = Number(f.weight);
   const reps = Math.max(1, Math.round(Number(f.reps) || 1));
@@ -233,11 +233,20 @@ export function LogLiftDialog({ open, onClose, teamId, playerId }: { open: boole
           <label className="field">
             <span>Lift</span>
             <select value={f.lift} onChange={(e) => setF({ ...f, lift: e.target.value })}>
-              {LIFTS.map((l) => (
-                <option key={l.key} value={l.key}>
-                  {l.label}
-                </option>
-              ))}
+              <optgroup label="Main lifts">
+                {LIFTS.filter((l) => l.core).map((l) => (
+                  <option key={l.key} value={l.key}>
+                    {l.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Other lifts">
+                {LIFTS.filter((l) => !l.core).map((l) => (
+                  <option key={l.key} value={l.key}>
+                    {l.label}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </label>
           <label className="field">
