@@ -96,6 +96,8 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
         "Content-Security-Policy",
         [
           "default-src 'self'",
+          // The TrackMan screenshot reader runs its text recognizer as WebAssembly.
+          "script-src 'self' 'wasm-unsafe-eval'",
           "img-src 'self' data: blob:",
           "media-src 'self' blob:",
           "worker-src 'self' blob:",

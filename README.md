@@ -21,6 +21,7 @@ Clips and stats are both derived from that one log, so they can never disagree.
   - Camera angles are synced by a per-file game-clock offset.
   - Media URLs are signed and expire.
 - **Past stats from GameChanger.** Development → Past stats keeps past seasons' team stat tables as a reference. Copy the batting, pitching or fielding table from the GameChanger stats page (or its CSV export) and paste it; names are matched to players (full name, initial, jersey number), unmatched lines can be linked by hand, and linked lines show on each player's profile. Sortable, with GameChanger's abbreviations explained on hover. Staff only.
+- **TrackMan from a screenshot.** On a new TrackMan session, drop, paste (Ctrl/⌘+V) or choose a screenshot of a TrackMan bullpen summary or hitting report and the form fills itself: per pitch type velo, spin, IVB, HB, extension, release height and side, spin axis (2D and 3D), gyro and spin efficiency; for hitting, the session summary plus hard-hit, sweet-spot and ground/line/fly-ball rates worked out from the pitch-by-pitch table. The text is read in the browser, nothing leaves the site; each screenshot is read three ways and every number goes by majority, impossible values are left blank, and filled boxes stay highlighted until checked. The screenshot is attached to the session.
 - **Uploaded video and Compare.** Each player profile takes uploaded video: last season's clipped highlights as a reference, and development video (bullpens, cage work, lifts). Upload several clips at once in the background; choose whether the player and family can see them. Compare puts any two videos (uploads or game at-bats, any players) side by side, stacked or overlaid, with mirror, frame steps and slow motion down to 0.1×. Mark the same moment on both and they play, step and scrub together; uploads remember their marked moment. A comparison's address can be sent to another coach.
 - **Video search.** Filter by batter, pitcher, count, outs, runners, inning, pitch type, result, batted ball, handedness and velocity. Matching clips play back to back with angle switching, frame stepping and slow motion. Filters live in the URL, and any search can be saved as a playlist.
 - **Player profiles.** Hitting and pitching stats computed from the log (AVG/OBP/SLG/OPS, K%, BB%, ERA, WHIP, strike %, first-pitch strike %, whiff %). Each profile also has:
@@ -298,7 +299,7 @@ Caddy, signing in with the welcome link, the video folder, backups, log limits, 
 ## Not built yet (Phase 3)
 
 - Dugout iPad live video
-- Radar/tracking-data imports (TrackMan, Rapsodo, Yakkertech CSV)
+- Radar/tracking-data file imports (TrackMan, Rapsodo, Yakkertech CSV); TrackMan screenshots are read today
 - Computer-vision pitch detection and automated camera framing
 - A native tablet app (the tagging console runs in the tablet's browser today)
 - Sending invites and password resets by email

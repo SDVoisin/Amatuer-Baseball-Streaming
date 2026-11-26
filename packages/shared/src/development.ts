@@ -201,6 +201,8 @@ export const TM_PITCH_FIELDS: TmField[] = [
   f("ivb", "Induced vertical break", "IVB", "in", 1, -30, 30),
   f("hb", "Horizontal break", "HB", "in", 1, -30, 30),
   f("spinAxis", "Spin axis (tilt)", "Tilt", "", 0, 0, 0),
+  f("spinAxis3d", "3D spin axis", "3D axis", "°", 0, 0, 360),
+  f("gyro", "Gyro degree", "Gyro", "°", 0, -90, 90),
   f("spinEff", "Spin efficiency", "Eff", "%", 0, 0, 100),
   f("relHeight", "Release height", "Rel ht", "ft", 2, 2, 8),
   f("relSide", "Release side", "Rel side", "ft", 2, -5, 5),
@@ -236,6 +238,10 @@ export const tmPitchRowSchema = z.object({
   hb: optNum,
   /** Clock tilt as TrackMan shows it ("1:15") or degrees. */
   spinAxis: z.string().max(10).nullish(),
+  /** TrackMan's 3D spin axis, degrees. */
+  spinAxis3d: optNum,
+  /** Gyro degree: how far the spin axis points toward the plate. Spin efficiency is about cos(gyro). */
+  gyro: optNum,
   spinEff: optNum,
   relHeight: optNum,
   relSide: optNum,

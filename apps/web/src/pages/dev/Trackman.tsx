@@ -5,9 +5,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { TM_HIT_FIELDS, TM_PITCH_FIELDS, TM_PITCH_TYPES, type TmField, type TmHitSummary, type TmPitchRow } from "@diamond/shared";
+import { TM_HIT_FIELDS, TM_PITCH_FIELDS, TM_PITCH_TYPES, type TmField, type TmHitSummary, type TmPitchRow, type TrackmanReading } from "@diamond/shared";
 import { api } from "../../api";
 import { PITCH_COLORS } from "../../components/DevCharts";
+import { TrackmanReader } from "../../components/TrackmanReader";
 import { type DevFile, type TmSession, formatDay, num, today } from "../../dev/types";
 import { useSession } from "../../session";
 import { PlayerSelect, TeamChips, useRoster } from "./common";
@@ -113,7 +114,16 @@ export function TmSessionForm({ session, onDone }: { session?: TmSession; onDone
   const qc = useQueryClient();
   const { toast } = useSession();
   const roster = useRoster();
-  const kind = (session?.kind ?? (params.get("kind") === "hitting" ? "hitting" : "bullpen")) as "bullpen" | "hitting";
+  const [kind, setKind] = useState<"bullpen" | "hitting">((session?.kind ?? (params.get("kind") === "hitting" ? "hitting" : "bullpen")) as "bullpen" | "hitting");
+  // Fields filled from a screenshot, highlighted until someone edits them.
+  const [auto, setAuto] = useState<Set<string>>(new Set());
+  const unmark = (key: string) =>
+    auto.has(key) &&
+    setAuto((a) => {
+      const n = new Set(a);
+      n.delete(key);
+      return n;
+    });
   const [playerId, setPlayerId] = useState(session?.playerId ?? params.get("playerId") ?? "");
   const [date, setDate] = useState(session?.date ?? today());
   const [title, setTitle] = useState(session?.title ?? "");
@@ -166,6 +176,33 @@ export function TmSessionForm({ session, onDone }: { session?: TmSession; onDone
     onError: (e) => toast((e as Error).message, true),
   });
 
+  const fromScreenshot = (r: TrackmanReading, file: File) => {
+    if (session && r.kind !== kind) {
+      toast(`That's a ${r.kind === "bullpen" ? "bullpen" : "hitting"} report, and this session is ${kind === "bullpen" ? "a bullpen" : "hitting"}.`, true);
+      return;
+    }
+    setKind(r.kind);
+    const marks = new Set<string>();
+    if (r.kind === "bullpen") {
+      const drafts = r.pitchTypes.map(toDraft);
+      drafts.forEach((d, i) => TM_PITCH_FIELDS.forEach((f) => d[f.key] && marks.add(`p${i}:${f.key}`)));
+      setRows(drafts);
+    } else {
+      const next = { ...hit };
+      for (const f of TM_HIT_FIELDS) {
+        const v = r.hitting[f.key as keyof TmHitSummary];
+        if (v != null) {
+          next[f.key] = String(v);
+          marks.add(`h:${f.key}`);
+        }
+      }
+      setHit(next);
+    }
+    setAuto(marks);
+    // The screenshot is the report: attach it to the session.
+    setFiles((fs) => (fs.some((x) => x.name === file.name && x.size === file.size) ? fs : [...fs, file]));
+  };
+
   const usedTypes = rows.map((r) => r.type);
   return (
     <form
@@ -180,6 +217,7 @@ export function TmSessionForm({ session, onDone }: { session?: TmSession; onDone
           <Link to="/dev/trackman">TrackMan</Link> · New {kind === "bullpen" ? "bullpen" : "hitting session"}
         </p>
       )}
+      <TrackmanReader onRead={fromScreenshot} />
       <div className="grid-3">
         <label className="field">
           <span>Player</span>
@@ -199,7 +237,7 @@ export function TmSessionForm({ session, onDone }: { session?: TmSession; onDone
         <section>
           <h3 style={{ marginBottom: 6 }}>Pitch types</h3>
           <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>
-            One row per pitch type, from the report's summary table. Leave anything the report doesn't show blank. Spin axis as the clock tilt (1:15).
+            One row per pitch type, from the report's summary table. Leave anything the report doesn't show blank. Spin axis in degrees or as the clock tilt (1:15).
           </p>
           <div className="pitch-cards">
             {rows.map((r, i) => (
@@ -219,7 +257,7 @@ export function TmSessionForm({ session, onDone }: { session?: TmSession; onDone
                 </div>
                 <div className="pitch-fields">
                   {TM_PITCH_FIELDS.map((f) => (
-                    <label key={f.key} className={`field${outOfRange(f, r[f.key] ?? "") ? " bad" : ""}`}>
+                    <label key={f.key} className={`field${outOfRange(f, r[f.key] ?? "") ? " bad" : ""}${auto.has(`p${i}:${f.key}`) ? " auto" : ""}`}>
                       <span>
                         {f.short}
                         {f.unit && <small> {f.unit}</small>}
@@ -228,8 +266,11 @@ export function TmSessionForm({ session, onDone }: { session?: TmSession; onDone
                         aria-label={`${r.type} ${f.label}`}
                         inputMode={f.key === "spinAxis" ? "text" : "decimal"}
                         value={r[f.key] ?? ""}
-                        onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, [f.key]: e.target.value } : x)))}
-                        title={f.key === "spinAxis" ? "Clock tilt, e.g. 1:15" : `${f.label} (${f.min} to ${f.max} ${f.unit})`}
+                        onChange={(e) => {
+                          unmark(`p${i}:${f.key}`);
+                          setRows(rows.map((x, j) => (j === i ? { ...x, [f.key]: e.target.value } : x)));
+                        }}
+                        title={f.key === "spinAxis" ? "Degrees (TrackMan's 2D spin axis) or clock tilt, e.g. 1:15" : `${f.label} (${f.min} to ${f.max} ${f.unit})`}
                       />
                     </label>
                   ))}
@@ -252,12 +293,19 @@ export function TmSessionForm({ session, onDone }: { session?: TmSession; onDone
           <h3 style={{ marginBottom: 6 }}>Session numbers</h3>
           <div className="grid-4">
             {TM_HIT_FIELDS.map((f) => (
-              <label key={f.key} className={`field${outOfRange(f, hit[f.key] ?? "") ? " bad" : ""}`}>
+              <label key={f.key} className={`field${outOfRange(f, hit[f.key] ?? "") ? " bad" : ""}${auto.has(`h:${f.key}`) ? " auto" : ""}`}>
                 <span>
                   {f.label}
                   {f.unit && ` (${f.unit})`}
                 </span>
-                <input inputMode="decimal" value={hit[f.key] ?? ""} onChange={(e) => setHit({ ...hit, [f.key]: e.target.value })} />
+                <input
+                  inputMode="decimal"
+                  value={hit[f.key] ?? ""}
+                  onChange={(e) => {
+                    unmark(`h:${f.key}`);
+                    setHit({ ...hit, [f.key]: e.target.value });
+                  }}
+                />
               </label>
             ))}
           </div>
@@ -270,8 +318,20 @@ export function TmSessionForm({ session, onDone }: { session?: TmSession; onDone
       </label>
       <label className="field">
         <span>Attach the TrackMan report (screenshot or PDF)</span>
-        <input type="file" accept="image/*,application/pdf" multiple onChange={(e) => setFiles([...(e.target.files ?? [])])} />
+        <input type="file" accept="image/*,application/pdf" multiple onChange={(e) => setFiles((fs) => [...fs, ...(e.target.files ?? [])])} />
       </label>
+      {files.length > 0 && (
+        <ul className="attach-list" aria-label="Files to attach">
+          {files.map((f, i) => (
+            <li key={`${f.name}${i}`}>
+              {f.name}
+              <button className="btn small ghost" type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label={`Don't attach ${f.name}`}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {bad && <p className="error-text">A number in red is outside the usual range. Check it against the report.</p>}
       <div className="row">
         <button className="btn primary" type="submit" disabled={!playerId || save.isPending}>

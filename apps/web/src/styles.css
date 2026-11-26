@@ -3479,3 +3479,78 @@ table.stats tr.unlogged td:first-child {
 table.stats tr.unlogged td.muted {
   text-align: left;
 }
+
+/* ─── TrackMan screenshot reader ─────────────────────────────── */
+
+.tm-reader {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border: 2px dashed var(--rule-strong);
+  border-radius: var(--radius-panel);
+  background: var(--sheet);
+  overflow: hidden;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.tm-reader > .icon {
+  color: var(--signal);
+  flex: none;
+}
+.tm-reader-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+.tm-reader-text b {
+  font-size: 15px;
+}
+.tm-reader.over {
+  border-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 5%, var(--sheet));
+}
+.tm-reader .progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 0;
+}
+.ok-text {
+  color: var(--gain, #2e7d4f);
+}
+/* Numbers filled in from a screenshot, until someone edits them. */
+.field.auto input {
+  background: #fff8e1;
+  border-color: #e0b84a;
+}
+.attach-list {
+  list-style: none;
+  margin: -6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+}
+.attach-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--sheet);
+}
+@media (max-width: 600px) {
+  .tm-reader {
+    flex-wrap: wrap;
+  }
+}
