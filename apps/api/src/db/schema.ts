@@ -159,6 +159,10 @@ export const players = pgTable("players", {
   consentVersion: text("consent_version"),
   /** Guardian approved sharing outside the league (recruiting links). */
   externalShareApproved: boolean("external_share_approved").notNull().default(false),
+  /** Set when the player moves on from GLC: they stay in the system as an alumnus. */
+  alumniYear: integer("alumni_year"),
+  /** Alumni: where they play or study now, e.g. "University of Kentucky" or "Toronto Blue Jays (A)". */
+  nowAt: text("now_at"),
   createdAt: createdAt(),
 });
 
@@ -835,4 +839,115 @@ export const statSheetRows = pgTable(
     total: boolean("total").notNull().default(false),
   },
   (t) => [index("stat_sheet_rows_sheet").on(t.sheetId, t.position), index("stat_sheet_rows_player").on(t.playerId)],
+);
+
+// ─── Training programs ──────────────────────────────────────────────────────
+
+/** Exercises with their demo video and coaching notes, from the program workbook's library. */
+export const exerciseLibrary = pgTable(
+  "exercise_library",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    /** lifting | other (warm-up, speed and conditioning routines) */
+    category: text("category").notNull().default("lifting"),
+    link: text("link"),
+    notes: text("notes"),
+    defaultSets: text("default_sets"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("exercise_library_name").on(sql`lower(${t.name})`)],
+);
+
+/**
+ * A training program: blocks of weeks, each with training days of exercises and a prescription
+ * per week (see ProgramBody). Kept as one document; ids inside it are stable so logs survive edits.
+ */
+export const programs = pgTable("programs", {
+  id: id(),
+  name: text("name").notNull(),
+  description: text("description"),
+  notes: text("notes"),
+  warmup: jsonb("warmup").notNull().default(sql`'[]'::jsonb`),
+  blocks: jsonb("blocks").notNull().default(sql`'[]'::jsonb`),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: createdAt(),
+});
+
+/** The program a player is on, and when they started its first week. One at a time. */
+export const programAssignments = pgTable("program_assignments", {
+  playerId: uuid("player_id")
+    .primaryKey()
+    .references(() => players.id, { onDelete: "cascade" }),
+  programId: uuid("program_id")
+    .notNull()
+    .references(() => programs.id, { onDelete: "cascade" }),
+  startDate: date("start_date").notNull(),
+  assignedBy: uuid("assigned_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+/** One exercise in one week of a program, as the player did it: weight used and RPE. */
+export const programLogs = pgTable(
+  "program_logs",
+  {
+    id: id(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    programId: uuid("program_id")
+      .notNull()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    blockId: text("block_id").notNull(),
+    exerciseId: text("exercise_id").notNull(),
+    week: smallint("week").notNull(),
+    date: date("date").notNull(),
+    /** Copied when logged, so history reads right after the program is edited. */
+    exercise: text("exercise").notNull(),
+    prescription: text("prescription").notNull().default(""),
+    weight: real("weight"),
+    sets: smallint("sets"),
+    reps: real("reps"),
+    rpe: real("rpe"),
+    done: boolean("done").notNull().default(true),
+    /** sets × reps × weight, worked out when saved. */
+    volume: real("volume"),
+    note: text("note"),
+    loggedBy: uuid("logged_by").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("program_logs_cell").on(t.playerId, t.exerciseId, t.week),
+    index("program_logs_player_date").on(t.playerId, t.date),
+  ],
+);
+
+/** One training day in one week: how long it took and how hard it was overall (session RPE). */
+export const programSessions = pgTable(
+  "program_sessions",
+  {
+    id: id(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    programId: uuid("program_id")
+      .notNull()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    blockId: text("block_id").notNull(),
+    dayId: text("day_id").notNull(),
+    week: smallint("week").notNull(),
+    date: date("date").notNull(),
+    title: text("title").notNull().default(""),
+    minutes: smallint("minutes"),
+    rpe: real("rpe"),
+    notes: text("notes"),
+    loggedBy: uuid("logged_by").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("program_sessions_cell").on(t.playerId, t.dayId, t.week),
+    index("program_sessions_player_date").on(t.playerId, t.date),
+  ],
 );

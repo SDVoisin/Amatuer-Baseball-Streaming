@@ -3554,3 +3554,568 @@ table.stats tr.unlogged td.muted {
     flex-wrap: wrap;
   }
 }
+
+/* ─── Programs and workouts ─────────────────────────────────── */
+/*
+ * RPE is green: ten steps from a pale to a deep field green, filled up to the chosen value, so
+ * effort reads at a glance above every exercise. Everything else stays in the house colours.
+ */
+:root {
+  --rpe-pale: #e2f3e7;
+  --rpe-deep: #0c6a31;
+  --rpe-ink: #0a5427;
+}
+.rpe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.rpe-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rpe-ink);
+  min-width: 52px;
+}
+.rpe-label b {
+  font-family: var(--display);
+  font-size: 18px;
+  line-height: 1;
+}
+.rpe-word {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.rpe-steps {
+  display: inline-grid;
+  grid-template-columns: repeat(10, minmax(28px, 1fr));
+  gap: 3px;
+  flex: 1;
+  max-width: 420px;
+}
+.rpe-steps button {
+  font: 600 13px/1 var(--font);
+  height: 30px;
+  border: 1px solid #b9dcc4;
+  border-radius: 5px;
+  background: var(--sheet);
+  color: var(--rpe-ink);
+  cursor: pointer;
+  padding: 0;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.rpe-steps button:hover:not(:disabled) {
+  border-color: var(--rpe-deep);
+}
+.rpe-steps button.on {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--rpe-deep) calc(var(--step) * 10%), var(--rpe-pale));
+  color: var(--rpe-ink);
+}
+.rpe-steps button.on:nth-child(n + 5) {
+  color: #fff;
+}
+.rpe-steps button[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--rpe-deep);
+}
+.rpe-steps button:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+.rpe-chip {
+  display: inline-block;
+  min-width: 30px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--rpe-pale);
+  color: var(--rpe-ink);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Workout page */
+.workout-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+  flex-wrap: wrap;
+  margin-bottom: var(--s3);
+}
+.week-step {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  background: var(--board);
+  color: var(--on-board);
+  border-radius: var(--radius-panel);
+  padding: 6px;
+}
+.week-step .icon-btn {
+  color: var(--on-board);
+  font-size: 22px;
+  width: 40px;
+  height: 40px;
+}
+.week-step .icon-btn:disabled {
+  opacity: 0.3;
+}
+.week-step-label {
+  display: grid;
+  text-align: center;
+  min-width: 150px;
+  line-height: 1.15;
+}
+.week-step-label b {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-size: 18px;
+}
+.week-step-label small {
+  color: var(--on-board-2);
+}
+.staff-tools {
+  margin-bottom: var(--s3);
+}
+.assign-inline {
+  gap: var(--s3);
+  align-items: end;
+  flex-wrap: wrap;
+  margin-top: var(--s2);
+}
+.day-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: var(--s3);
+}
+.day-tabs button {
+  flex: none;
+  font: 600 14px/1.2 var(--font);
+  border: 1px solid var(--rule-strong);
+  background: var(--sheet);
+  border-radius: var(--radius-control);
+  padding: 9px 14px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.day-tabs button.speed {
+  border-style: dashed;
+}
+.day-tabs button[aria-selected="true"] {
+  background: var(--board);
+  color: var(--on-board);
+  border-color: var(--board);
+  box-shadow: inset 0 -3px 0 var(--leaf-bright);
+}
+.day-tabs .tick {
+  color: var(--ball);
+  margin-right: 6px;
+}
+.warmup,
+.program-notes {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  padding: var(--s2) var(--s3);
+  margin-bottom: var(--s3);
+}
+.warmup summary,
+.program-notes summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.warmup-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--s3);
+}
+.warmup-sections h4 {
+  margin: var(--s2) 0 4px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.warmup-list {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.6;
+}
+.prose {
+  white-space: pre-wrap;
+  max-width: 72ch;
+  line-height: 1.55;
+}
+.ex-list {
+  display: grid;
+  gap: var(--s3);
+}
+.ex-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  grid-template-areas:
+    "rpe rpe"
+    "main inputs";
+  gap: var(--s2) var(--s4);
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--rule-strong);
+  border-radius: var(--radius-panel);
+  padding: var(--s3) var(--s4);
+  box-shadow: var(--shadow-1);
+}
+.ex-card.logged {
+  border-left-color: var(--rpe-deep);
+}
+.ex-card > .rpe {
+  grid-area: rpe;
+  padding-bottom: var(--s2);
+  border-bottom: 1px dashed #cfe6d6;
+}
+.ex-main {
+  grid-area: main;
+  min-width: 0;
+}
+.ex-inputs {
+  grid-area: inputs;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.ex-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+.ex-name h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.ex-label {
+  font-family: var(--display);
+  font-weight: 700;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+.ex-video {
+  font-size: 13px;
+}
+.ex-rx {
+  display: flex;
+  gap: var(--s3);
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.ex-rx .rx {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 24px;
+  letter-spacing: 0.01em;
+}
+.ex-rx .target {
+  font-weight: 600;
+  background: var(--sand);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+.ex-notes-text {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  max-width: 70ch;
+}
+.weight-field input {
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 700;
+  text-align: right;
+  min-height: 48px;
+}
+.done-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  min-height: 48px;
+}
+.done-toggle input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--rpe-deep);
+}
+.ex-more summary {
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.ex-more .field input {
+  width: 100%;
+}
+.ex-status {
+  display: flex;
+  gap: var(--s2);
+  font-size: 13px;
+  color: var(--ink-2);
+  min-height: 18px;
+}
+.session-card {
+  margin-top: var(--s4);
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--rpe-deep);
+  border-radius: var(--radius-panel);
+  padding: var(--s3) var(--s4);
+  display: grid;
+  gap: var(--s3);
+}
+.session-card h3 {
+  margin: 0;
+}
+.session-totals {
+  display: flex;
+  gap: var(--s5);
+  align-items: end;
+  flex-wrap: wrap;
+}
+.session-totals > div {
+  display: grid;
+}
+.session-totals .num {
+  font-family: var(--display);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+}
+.session-totals small {
+  color: var(--ink-2);
+}
+.stat-tiles .tile.hot {
+  border-color: var(--signal);
+}
+.progress-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px;
+  margin-top: var(--s3);
+}
+.progress-item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.progress-item[aria-pressed="true"] {
+  border-color: var(--ink);
+}
+.progress-item .up {
+  color: var(--rpe-deep);
+  font-weight: 600;
+}
+.progress-item .down {
+  color: var(--danger);
+}
+@media (max-width: 720px) {
+  .ex-card {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "rpe"
+      "main"
+      "inputs";
+    padding: var(--s3);
+  }
+  .rpe-steps {
+    max-width: none;
+    width: 100%;
+  }
+  .rpe-steps button {
+    height: 36px;
+  }
+  .week-step {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* Program list and editor */
+.program-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--s3);
+}
+.program-card {
+  display: grid;
+  gap: 4px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--board);
+  border-radius: var(--radius-panel);
+  padding: var(--s3) var(--s4);
+  color: inherit;
+  text-decoration: none;
+  box-shadow: var(--shadow-1);
+}
+.program-card:hover {
+  border-top-color: var(--leaf-bright);
+}
+.program-card-name {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 20px;
+  text-transform: uppercase;
+}
+.load-table td small {
+  white-space: nowrap;
+}
+.assign-panel {
+  margin-top: var(--s3);
+}
+.assign-team {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  margin: var(--s2) 0;
+  padding: var(--s2) var(--s3);
+}
+.assign-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 4px var(--s3);
+}
+.block-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin: var(--s4) 0 0;
+  border-bottom: 2px solid var(--board);
+}
+.block-tabs button {
+  flex: none;
+  display: grid;
+  font: 600 14px/1.2 var(--font);
+  text-align: left;
+  border: 1px solid var(--rule-strong);
+  border-bottom: 0;
+  background: var(--sheet);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  padding: 8px 14px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.block-tabs button small {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.block-tabs button[aria-selected="true"] {
+  background: var(--board);
+  color: var(--on-board);
+  border-color: var(--board);
+}
+.block-tabs button[aria-selected="true"] small {
+  color: var(--on-board-2);
+}
+.block-tabs button.add {
+  border-style: dashed;
+  background: none;
+}
+.block-editor {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  padding: var(--s4);
+  display: grid;
+  gap: var(--s4);
+}
+.block-settings {
+  gap: var(--s3);
+  flex-wrap: wrap;
+  align-items: end;
+}
+.day-card {
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--board);
+  border-radius: var(--radius-panel);
+  padding: var(--s3);
+  display: grid;
+  gap: var(--s2);
+}
+.day-card.speed {
+  border-left-color: var(--leaf-bright);
+}
+.day-head {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.day-title {
+  flex: 1;
+  min-width: 220px;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 20px;
+  text-transform: uppercase;
+}
+.ex-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 760px;
+}
+.ex-table th {
+  text-align: left;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-weight: 600;
+  padding: 0 4px 4px;
+}
+.ex-table td {
+  padding: 3px 4px 0;
+  vertical-align: top;
+}
+.ex-table input,
+.ex-table select {
+  width: 100%;
+  min-height: 34px;
+}
+.ex-table tr.ex-notes td {
+  padding-top: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.ex-table tr.ex-notes input {
+  font-size: 13px;
+  min-height: 30px;
+  color: var(--ink-2);
+}
+
+/* Alumni */
+.alumni-search {
+  width: 100%;
+  max-width: 360px;
+  margin-bottom: var(--s3);
+}
+.alumni-badge {
+  background: var(--board);
+  color: var(--on-board);
+  border-radius: 999px;
+  padding: 2px 10px;
+  box-shadow: inset 0 -2px 0 var(--leaf-bright);
+}
+.alumni-badge b {
+  color: var(--on-board);
+}
+.ex-table input::placeholder {
+  color: #b4b4bd;
+  font-style: italic;
+}

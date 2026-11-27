@@ -1,3 +1,4 @@
+import { AlumniPage } from "./pages/Alumni";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -52,7 +53,9 @@ function Shell() {
 function Home() {
   const { me } = useSession();
   // Players and parents land on their own profile; staff on development; anyone else on the schedule.
-  if (me && (me.user.role === "player" || me.user.role === "parent") && me.playerIds[0]) {
+  // Players land on their workouts.
+  if (me && me.user.role === "player" && me.playerIds[0]) return <Navigate to={`/players/${me.playerIds[0]}/workouts`} replace />;
+  if (me && me.user.role === "parent" && me.playerIds[0]) {
     return <Navigate to={`/players/${me.playerIds[0]}`} replace />;
   }
   if (me && ["admin", "coach", "operator"].includes(me.user.role)) return <Navigate to="/dev" replace />;
@@ -83,6 +86,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/fields" element={<FieldsPage />} />
               <Route path="/league" element={<LeaguePage />} />
               <Route path="/people" element={<PeoplePage />} />
+              <Route path="/alumni" element={<AlumniPage />} />
               <Route path="/account" element={<AccountPage />} />
               <Route
                 path="*"

@@ -27,10 +27,12 @@ function useDestinations() {
   const main: Dest[] = [];
   const manage: Dest[] = [];
   if (!me) return { main, manage, extra: [] as Dest[] };
-  if (can.coach) main.push({ to: "/dev", label: "Development", icon: "development", hint: "Testing, strength, TrackMan" });
+  if (me.user.role === "player" && me.playerIds[0]) main.push({ to: `/players/${me.playerIds[0]}/workouts`, label: "Workouts", icon: "strength", hint: "Your program: log weights and RPE" });
+  if (can.coach) main.push({ to: "/dev", label: "Development", icon: "development", hint: "Programs, testing, strength, TrackMan" });
   main.push({ to: "/games", label: "Games", icon: "games", hint: "Schedule, scores and game video" });
   if (me.user.role !== "recruiter") main.push({ to: "/clips", label: "Video", icon: "video", hint: "Search every pitch and at-bat" });
   main.push({ to: "/players", label: "Players", icon: "players", hint: "Rosters and profiles" });
+  if (can.coach) main.push({ to: "/alumni", label: "Alumni", icon: "people", hint: "Former players who still train with GLC" });
   main.push({ to: "/playlists", label: "Playlists", icon: "playlists", hint: "Reels and saved clips" });
   if (can.coach) {
     manage.push({ to: "/league", label: "Teams and rosters", icon: "league", hint: "Seasons, teams, roster imports" });
@@ -41,6 +43,7 @@ function useDestinations() {
   const extra: Dest[] = can.coach
     ? [
         { to: "/compare", label: "Compare videos", icon: "compare", hint: "Two swings or deliveries side by side, in slow motion" },
+        { to: "/dev/program", label: "Program", icon: "strength", hint: "Training programs, weekly load and RPE" },
         { to: "/dev/testing", label: "Testing", icon: "testing", hint: "Development" },
         { to: "/dev/stats", label: "Past stats", icon: "playlists", hint: "Past seasons' GameChanger team stats" },
         { to: "/dev/strength", label: "Strength", icon: "strength", hint: "Development" },

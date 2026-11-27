@@ -273,6 +273,8 @@ export interface PlayerT {
   externalShareApproved: boolean;
   birthDate?: string | null;
   school?: string | null;
+  alumniYear?: number | null;
+  nowAt?: string | null;
   hometown?: string | null;
 }
 

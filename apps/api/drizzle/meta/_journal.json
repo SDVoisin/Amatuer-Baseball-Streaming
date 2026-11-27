@@ -57,6 +57,13 @@
       "when": 1795148168716,
       "tag": "0007_stat_sheets",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795811262665,
+      "tag": "0008_programs_alumni",
+      "breakpoints": true
     }
   ]
 }

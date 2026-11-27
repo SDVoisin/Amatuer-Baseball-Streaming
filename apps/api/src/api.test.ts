@@ -710,3 +710,103 @@ describe("past stat sheets", () => {
     expect((await app.inject({ method: "GET", url: `/api/players/${p.id}/stat-sheets`, headers: coach })).json().lines).toEqual([]);
   });
 });
+
+describe("training programs and alumni", () => {
+  /** A small workbook laid out like the GLC program sheet. */
+  async function workbook() {
+    const { default: ExcelJS } = await import("exceljs");
+    const wb = new ExcelJS.Workbook();
+    const lib = wb.addWorksheet("Exercise Library");
+    lib.addRow(["LIFTING", "", "", "", "OTHER ROUTINES"]);
+    lib.addRow(["Exercise", "Video", "Notes", "", "Exercise", "Video", "Sets x Reps", "Notes"]);
+    lib.addRow(["Front Box Squat (Crossed Grip)", "https://example.com/fbs", "Squat to the box, explode up.", "", "A-Skip", "https://example.com/askip", "x15-20yds", "Drive the knees up"]);
+    const ws = wb.addWorksheet("S&C Block 1");
+    const put = (r: number, cells: Record<string, string>) => {
+      for (const [c, v] of Object.entries(cells)) ws.getCell(`${c}${r}`).value = v;
+    };
+    put(6, { C: "Order", E: "Exercise", L: "Link", N: "Week 1", T: "Week 2", Z: "Week 3", AF: "Week 4", AL: "Notes" });
+    put(7, { N: "Sets x Reps", Q: "Weight Used", T: "Sets x Reps", W: "Weight Used", Z: "Sets x Reps", AC: "Weight Used", AF: "Sets x Reps", AI: "Weight Used" });
+    put(8, { B: "MONDAY: Lower 1 Strength", C: "A.", E: "Front Box Squat (Crossed Grip)", N: "3x3 @75%", T: "4x3 @80%", Z: "4x3 @85%", AF: "4x3 @87.5%" });
+    put(9, { C: "B.", E: "DB Reverse Lunge", N: "3x8/side", T: "3x8/side", Z: "3x8/side", AF: "3x8/side", AL: "Hold 2 DBs" });
+    put(12, { C: "SPEED & CONDITIONING - BLOCK 1" });
+    put(14, { C: "Order", E: "Exercise", L: "Link", N: "Week 1", T: "Week 2", Z: "Week 3", AF: "Week 4", AL: "Notes" });
+    put(15, { N: "Sets x Reps", Q: "Completed", T: "Sets x Reps", W: "Completed", Z: "Sets x Reps", AC: "Completed", AF: "Sets x Reps", AI: "Completed" });
+    put(16, { B: "Speed 1", C: "A.", E: "Steal Start Sprint", N: "5x10 yds", T: "5x10 yds", Z: "5x10 yds", AF: "5x10 yds" });
+    wb.addWorksheet("S&C Block 2").getCell("B8").value = "[INSERT LIFT TITLE]";
+    return Buffer.from(await wb.xlsx.writeBuffer());
+  }
+
+  it("imports a program, lets the player log it, and adds up the load", async () => {
+    const coach = { ...(await login("coach@example.com")) };
+    const player = await login("player@example.com");
+    const parent = await login("parent@example.com");
+    const imp = await app.inject({
+      method: "POST",
+      url: "/api/programs/import?filename=GLC_Pitchers_Program.xlsx",
+      headers: { ...coach, "content-type": "application/octet-stream" },
+      payload: await workbook(),
+    });
+    expect(imp.statusCode, imp.body).toBe(200);
+    expect(imp.json().summary).toMatchObject({ blocks: 1, days: 2, exercises: 3, emptyBlocks: 1, library: 2 });
+    const programId = imp.json().id as string;
+    const prog = (await app.inject({ method: "GET", url: `/api/programs/${programId}`, headers: coach })).json().program;
+    expect(prog.name).toBe("GLC Pitchers Program");
+    const [lift, speed] = prog.blocks[0].days;
+    expect(lift).toMatchObject({ title: "MONDAY: Lower 1 Strength", kind: "lift" });
+    expect(speed).toMatchObject({ title: "Speed 1", kind: "speed" });
+    expect(lift.exercises[0]).toMatchObject({ name: "Front Box Squat (Crossed Grip)", link: "https://example.com/fbs", track: "weight" });
+
+    const me = (await app.inject({ method: "GET", url: "/api/auth/me", headers: player })).json();
+    const playerId = me.playerIds[0] as string;
+    const monday = new Date(Date.now() - ((new Date().getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+    expect((await app.inject({ method: "PUT", url: `/api/programs/${programId}/assignments`, headers: coach, payload: { playerIds: [playerId], startDate: monday } })).statusCode).toBe(200);
+
+    const mine = (await app.inject({ method: "GET", url: `/api/players/${playerId}/program`, headers: player })).json();
+    expect(mine).toMatchObject({ canLog: true, position: { blockIndex: 0, week: 1, status: "on" } });
+    const blockId = prog.blocks[0].id;
+    const squat = lift.exercises[0].id;
+    const today = new Date().toISOString().slice(0, 10);
+    const log = await app.inject({
+      method: "PUT",
+      url: `/api/players/${playerId}/program/logs`,
+      headers: player,
+      payload: { logs: [{ exerciseId: squat, blockId, week: 1, date: today, weight: 225, rpe: 8 }, { exerciseId: lift.exercises[1].id, blockId, week: 1, date: today, weight: 30, rpe: 7 }] },
+    });
+    expect(log.statusCode, log.body).toBe(200);
+    expect(log.json().saved.map((x: { volume: number }) => x.volume)).toEqual([2025, 1440]);
+    expect((await app.inject({ method: "PUT", url: `/api/players/${playerId}/program/sessions`, headers: player, payload: { dayId: lift.id, blockId, week: 1, date: today, minutes: 60, rpe: 7 } })).json()).toEqual({ load: 420 });
+
+    // A parent can follow along but not log.
+    expect((await app.inject({ method: "GET", url: `/api/players/${playerId}/program`, headers: parent })).json().canLog).toBe(false);
+    expect((await app.inject({ method: "PUT", url: `/api/players/${playerId}/program/sessions`, headers: parent, payload: { dayId: lift.id, blockId, week: 1, date: today, minutes: 1, rpe: 1 } })).statusCode).toBe(403);
+    // Nobody else's workouts.
+    const other = (await db.execute(sql`select id from players where id <> ${playerId} limit 1`)).rows[0]!.id as string;
+    expect((await app.inject({ method: "GET", url: `/api/players/${other}/program`, headers: player })).statusCode).toBe(403);
+
+    const progress = (await app.inject({ method: "GET", url: `/api/players/${playerId}/program/progress`, headers: player })).json();
+    expect(progress.totals).toMatchObject({ sessions: 1, volume: 3465, sessionLoad: 420, avgExerciseRpe: 7.5 });
+    expect(progress.exercises[0]).toMatchObject({ name: "Front Box Squat (Crossed Grip)", lift: "front_box_squat" });
+    const load = (await app.inject({ method: "GET", url: "/api/dev/program-load", headers: coach })).json();
+    expect(load.rows.find((r: { playerId: string }) => r.playerId === playerId)).toMatchObject({ sessions: 1, sessionLoad: 420, volume: 3465, avgExerciseRpe: 7.5, planned: 2 });
+
+    // Logged history keeps a program from being deleted.
+    expect((await app.inject({ method: "DELETE", url: `/api/programs/${programId}`, headers: coach })).statusCode).toBe(409);
+  });
+
+  it("keeps alumni as their own group", async () => {
+    const coach = await login("coach@example.com");
+    const roster = (await app.inject({ method: "GET", url: "/api/dev/roster", headers: coach })).json();
+    const p = roster.players[0];
+    const set = await app.inject({ method: "PATCH", url: `/api/players/${p.id}/alumni`, headers: coach, payload: { alumni: true, alumniYear: 2025, nowAt: "University of Kentucky" } });
+    expect(set.json()).toMatchObject({ alumniYear: 2025, nowAt: "University of Kentucky" });
+    const after = (await app.inject({ method: "GET", url: "/api/dev/roster", headers: coach })).json();
+    expect(after.teams.at(-1)).toMatchObject({ id: "alumni", name: "Alumni", players: 1 });
+    expect(after.players.find((x: { id: string }) => x.id === p.id).teamId).toBe("alumni");
+    expect((await app.inject({ method: "GET", url: "/api/strength?teamId=alumni", headers: coach })).statusCode).toBe(200);
+    const list = (await app.inject({ method: "GET", url: "/api/alumni", headers: coach })).json();
+    expect(list.alumni).toHaveLength(1);
+    expect((await app.inject({ method: "GET", url: "/api/alumni", headers: await login("player@example.com") })).statusCode).toBe(403);
+    await app.inject({ method: "PATCH", url: `/api/players/${p.id}/alumni`, headers: coach, payload: { alumni: false } });
+    expect((await app.inject({ method: "GET", url: "/api/dev/roster", headers: coach })).json().teams.some((t: { id: string }) => t.id === "alumni")).toBe(false);
+  });
+});

@@ -5,6 +5,7 @@ import { PlayerTesting, PlayerTrackman } from "./PlayerDev";
 import { PlayerUploads } from "./PlayerUploads";
 import { PastStatLines } from "./dev/PastStats";
 import { DisciplineTab } from "./PlayerDiscipline";
+import { PlayerWorkouts } from "./PlayerWorkouts";
 import { type Clip, type PlaylistT, type Profile, api, qs } from "../api";
 import { ClipPlaylist } from "../components/ClipPlaylist";
 import { Dialog } from "../components/Dialog";
@@ -14,7 +15,9 @@ import { useSession } from "../session";
 
 export function PlayerPage() {
   const { id = "" } = useParams();
-  const { can } = useSession();
+  const { can, me } = useSession();
+  // Workouts: staff, and the player themselves or their parent.
+  const canWorkouts = can.coach || Boolean(me?.playerIds.includes(id));
   const q = useQuery({ queryKey: ["profile", id], queryFn: () => api<Profile>(`/api/players/${id}/profile`) });
   if (q.error) return <main className="page"><p className="error-text">{(q.error as Error).message}</p></main>;
   if (!q.data) return <main className="page"><p className="muted">Loading profile…</p></main>;
@@ -54,11 +57,18 @@ export function PlayerPage() {
             {p.heightIn && <b>{height(p.heightIn)}</b>}
             {p.weightLb && <b>{p.weightLb} lb</b>}
             {p.school && <span>{p.school}</span>}
+            {p.alumniYear != null && (
+              <span className="alumni-badge">
+                GLC alumni {p.alumniYear}
+                {p.nowAt && <b> · {p.nowAt}</b>}
+              </span>
+            )}
           </div>
         </div>
       </div>
       <nav className="tabs" aria-label="Profile sections">
         <NavLink end to={`/players/${id}`}>Overview</NavLink>
+        {canWorkouts && <NavLink to={`/players/${id}/workouts`}>Workouts</NavLink>}
         {can.coach && <NavLink to={`/players/${id}/testing`}>Testing & strength</NavLink>}
         {can.coach && <NavLink to={`/players/${id}/trackman`}>TrackMan</NavLink>}
         <NavLink to={`/players/${id}/video`}>Video</NavLink>
@@ -69,6 +79,7 @@ export function PlayerPage() {
       </nav>
       <Routes>
         <Route index element={<Overview d={d} />} />
+        {canWorkouts && <Route path="workouts" element={<PlayerWorkouts playerId={id} />} />}
         {can.coach && <Route path="testing" element={<PlayerTesting playerId={id} />} />}
         {can.coach && <Route path="trackman" element={<PlayerTrackman playerId={id} />} />}
         <Route path="development" element={<Navigate to={`/players/${id}/testing`} replace />} />

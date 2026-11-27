@@ -16,6 +16,9 @@ export interface DevPlayer {
   weightLb?: number | null;
   hometown?: string | null;
   school?: string | null;
+  /** Alumni: the year they moved on and where they are now. */
+  alumniYear?: number | null;
+  nowAt?: string | null;
 }
 export interface DevTeam {
   id: string;

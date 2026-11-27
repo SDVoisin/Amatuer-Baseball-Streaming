@@ -55,6 +55,11 @@ const uuid = z.string().uuid();
 const inList = (column: string, values: readonly string[]) =>
   values.length ? sql`${sql.raw(column)} in (${sql.join(values.map((v) => sql`${v}`), sql`, `)})` : sql`false`;
 const idParam = z.object({ id: uuid });
+/** The roster group for alumni, alongside the current season's teams. */
+export const ALUMNI = "alumni";
+const teamParam = z.union([uuid, z.literal(ALUMNI)]);
+/** "All teams" means the current teams: alumni are counted only when asked for. */
+const inPool = (teamId: string | undefined) => (p: { teamId: string | null }) => (teamId ? p.teamId === teamId : p.teamId !== ALUMNI);
 const VIDEO_EXT = /\.(mp4|mov|m4v|mkv|ts|mts|m2ts|avi|webm|3gp)$/i;
 const FILE_TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -100,8 +105,7 @@ export async function developmentRoutes(app: FastifyInstance) {
       ).map((r) => r.seasonId),
     );
     const season = seasons.find((x) => filled.has(x.id)) ?? seasons[0];
-    if (!season) return { season: null, teams: [], players: [] };
-    const teams = await db.select().from(s.teams).where(eq(s.teams.seasonId, season.id)).orderBy(asc(s.teams.name));
+    const teams = season ? await db.select().from(s.teams).where(eq(s.teams.seasonId, season.id)).orderBy(asc(s.teams.name)) : [];
     const rows = teams.length
       ? await db
           .select({ player: s.players, teamId: s.rosterEntries.teamId, jersey: s.rosterEntries.jerseyNumber })
@@ -109,8 +113,7 @@ export async function developmentRoutes(app: FastifyInstance) {
           .innerJoin(s.players, eq(s.players.id, s.rosterEntries.playerId))
           .where(inArray(s.rosterEntries.teamId, teams.map((t) => t.id)))
       : [];
-    const players = rows
-      .map((r) => ({
+    const toPlayer = (r: { player: typeof s.players.$inferSelect; teamId: string; jersey: string | null }) => ({
         id: r.player.id,
         firstName: r.player.firstName,
         lastName: r.player.lastName,
@@ -125,12 +128,22 @@ export async function developmentRoutes(app: FastifyInstance) {
         weightLb: r.player.weightLb,
         hometown: r.player.hometown,
         school: r.player.school,
-      }))
-      .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
+        nowAt: r.player.nowAt,
+        alumniYear: r.player.alumniYear,
+      });
+    const byName = (a: { lastName: string; firstName: string }, b: { lastName: string; firstName: string }) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
+    // Alumni have moved on from GLC but keep training and testing with us: they're their own group.
+    const alumniRows = await db.select().from(s.players).where(sql`${s.players.alumniYear} is not null`);
+    const alumniIds = new Set(alumniRows.map((p) => p.id));
+    const players = [
+      ...rows.filter((r) => !alumniIds.has(r.player.id)).map(toPlayer).sort(byName),
+      ...alumniRows.map((p) => toPlayer({ player: p, teamId: ALUMNI, jersey: null })).sort(byName),
+    ];
     const withPlayers = new Set(players.map((p) => p.teamId));
+    const groups = [...teams, ...(alumniRows.length ? [{ id: ALUMNI, name: "Alumni", shortName: "ALUM", color: null }] : [])];
     return {
-      season: { id: season.id, name: season.name, year: season.year },
-      teams: teams.map((t) => ({ id: t.id, name: t.name, shortName: t.shortName, color: t.color, players: players.filter((p) => p.teamId === t.id).length })).filter((t) => withPlayers.has(t.id)),
+      season: season ? { id: season.id, name: season.name, year: season.year } : null,
+      teams: groups.map((t) => ({ id: t.id, name: t.name, shortName: t.shortName, color: t.color, players: players.filter((p) => p.teamId === t.id).length })).filter((t) => withPlayers.has(t.id)),
       players,
     };
   }
@@ -149,13 +162,13 @@ export async function developmentRoutes(app: FastifyInstance) {
     const q = z
       .object({
         role: z.enum(["batter", "pitcher"]).default("batter"),
-        teamId: uuid.optional(),
+        teamId: teamParam.optional(),
         type: z.enum(["all", "game", "practice"]).default("all"),
         days: z.coerce.number().int().min(1).max(3650).optional(),
       })
       .parse(req.query);
     const roster = await currentRoster();
-    const players = roster.players.filter((p) => !q.teamId || p.teamId === q.teamId);
+    const players = roster.players.filter(inPool(q.teamId));
     if (!players.length) return { teams: roster.teams, rows: [] };
     const col = q.role === "batter" ? "p.batter_id" : "p.pitcher_id";
     const type = q.type === "game" ? sql`and g.recording_type = 'game'` : q.type === "practice" ? sql`and g.recording_type <> 'game'` : sql``;
@@ -334,11 +347,11 @@ export async function developmentRoutes(app: FastifyInstance) {
   app.get("/api/metrics/:metric/leaders", async (req) => {
     staff(req);
     const { metric } = z.object({ metric: z.string() }).parse(req.params);
-    const q = z.object({ teamId: uuid.optional(), limit: z.coerce.number().int().min(1).max(500).default(25) }).parse(req.query);
+    const q = z.object({ teamId: teamParam.optional(), limit: z.coerce.number().int().min(1).max(500).default(25) }).parse(req.query);
     const def = METRIC_BY_KEY[metric];
     if (!def) throw new HttpError(404, "Unknown measurement");
     const roster = await currentRoster();
-    const pool = q.teamId ? roster.players.filter((p) => p.teamId === q.teamId) : roster.players;
+    const pool = roster.players.filter(inPool(q.teamId));
     const rows = await latestValues([metric], pool.map((p) => p.id));
     const byId = new Map(pool.map((p) => [p.id, p]));
     const leaders = rows
@@ -352,7 +365,7 @@ export async function developmentRoutes(app: FastifyInstance) {
   app.get("/api/dev/overview", async (req) => {
     staff(req);
     const roster = await currentRoster();
-    const ids = roster.players.map((p) => p.id);
+    const ids = roster.players.filter(inPool(undefined)).map((p) => p.id);
     const [events] = (await db.execute(sql`select count(*)::int as n from test_events`)).rows as { n: number }[];
     const [sessions30] = (await db.execute(sql`select count(*)::int as n from tm_sessions where date >= current_date - 30`)).rows as { n: number }[];
     const [videos] = (await db.execute(sql`select count(*)::int as n from dev_videos where status = 'ready'`)).rows as { n: number }[];
@@ -461,9 +474,9 @@ export async function developmentRoutes(app: FastifyInstance) {
   /** Current maxes: each player's most recent entry per lift, their best ever, and bodyweight. */
   app.get("/api/strength", async (req) => {
     staff(req);
-    const q = z.object({ teamId: uuid.optional() }).parse(req.query);
+    const q = z.object({ teamId: teamParam.optional() }).parse(req.query);
     const roster = await currentRoster();
-    const pool = q.teamId ? roster.players.filter((p) => p.teamId === q.teamId) : roster.players;
+    const pool = roster.players.filter(inPool(q.teamId));
     const ids = pool.map((p) => p.id);
     const liftKeys = LIFTS.map((l) => liftMetricKey(l.key));
     const latest = ids.length ? await latestValues([...liftKeys, "weight_lb"], ids) : [];
@@ -534,7 +547,7 @@ export async function developmentRoutes(app: FastifyInstance) {
   app.get("/api/tm-sessions", async (req) => {
     staff(req);
     const q = z
-      .object({ playerId: uuid.optional(), kind: z.enum(["bullpen", "hitting"]).optional(), teamId: uuid.optional(), limit: z.coerce.number().int().min(1).max(500).default(100) })
+      .object({ playerId: uuid.optional(), kind: z.enum(["bullpen", "hitting"]).optional(), teamId: teamParam.optional(), limit: z.coerce.number().int().min(1).max(500).default(100) })
       .parse(req.query);
     let playerIds: string[] | undefined;
     if (q.teamId) playerIds = (await currentRoster()).players.filter((p) => p.teamId === q.teamId).map((p) => p.id);
