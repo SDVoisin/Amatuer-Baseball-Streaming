@@ -10,6 +10,7 @@ import {
   LIFTS,
   METRIC_BY_KEY,
   METRIC_CATEGORIES,
+  TEST_METRICS,
   TM_PITCH_TYPES,
   formatMetric,
   improvement,
@@ -40,6 +41,7 @@ export function PlayerTesting({ playerId }: { playerId: string }) {
   const q = useDevelopment(playerId);
   const [liftOpen, setLiftOpen] = useState(false);
   const [liftChoice, setLiftChoice] = useState<string | undefined>(undefined);
+  const [resultOpen, setResultOpen] = useState(false);
   const logLift = (lift?: string) => {
     setLiftChoice(lift);
     setLiftOpen(true);
@@ -66,14 +68,26 @@ export function PlayerTesting({ playerId }: { playerId: string }) {
 
   return (
     <>
-      {!tests.length && !lifts.length && (
+      {!tests.length && !lifts.length ? (
         <div className="empty">
-          No testing or strength results yet. Results come from <Link to="/dev/testing">test events</Link> and logged lifts.
-          <div>
-            <button className="btn primary" type="button" onClick={() => setLiftOpen(true)}>
+          No testing or strength results yet. Log a result here, or record a whole group at a <Link to="/dev/testing">test event</Link>.
+          <div className="row" style={{ gap: 8, justifyContent: "center" }}>
+            <button className="btn primary" type="button" onClick={() => setResultOpen(true)}>
+              Log a test result
+            </button>
+            <button className="btn" type="button" onClick={() => setLiftOpen(true)}>
               Log a lift
             </button>
           </div>
+        </div>
+      ) : (
+        <div className="row" style={{ gap: 8, justifyContent: "flex-end", marginBottom: 8 }}>
+          <button className="btn" type="button" onClick={() => setResultOpen(true)}>
+            Log a test result
+          </button>
+          <button className="btn" type="button" onClick={() => setLiftOpen(true)}>
+            Log a lift
+          </button>
         </div>
       )}
       {tests.length > 0 && (
@@ -219,6 +233,7 @@ export function PlayerTesting({ playerId }: { playerId: string }) {
         </div>
       </section>
       <LogLiftDialog open={liftOpen} onClose={() => setLiftOpen(false)} playerId={playerId} lift={liftChoice} />
+      {resultOpen && <LogResultDialog playerId={playerId} onClose={() => setResultOpen(false)} />}
     </>
   );
 }
@@ -323,5 +338,83 @@ function SessionTable({ sessions }: { sessions: PlayerDevelopment["sessions"] })
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** One test result for one player, without setting up a test event: for players who test on their own (alumni). */
+function LogResultDialog({ playerId, onClose }: { playerId: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { toast } = useSession();
+  const [metric, setMetric] = useState("");
+  const [value, setValue] = useState("");
+  const [date, setDate] = useState(today());
+  const def = METRIC_BY_KEY[metric];
+  const n = Number(value);
+  const odd = def && value.trim() !== "" && Number.isFinite(n) && (n < def.min || n > def.max);
+  const save = useMutation({
+    mutationFn: () => api(`/api/players/${playerId}/metrics`, { body: { measuredOn: date, metric, value: n, unit: def!.unit, source: "Logged on profile" } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["development", playerId] });
+      qc.invalidateQueries({ queryKey: ["alumni"] });
+      toast(`${def!.label} saved`);
+      setValue("");
+    },
+    onError: (e) => toast((e as Error).message, true),
+  });
+  const ok = def && value.trim() !== "" && Number.isFinite(n);
+  return (
+    <Dialog
+      open
+      title="Log a test result"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn ghost" type="button" onClick={onClose}>
+            Done
+          </button>
+          <button className="btn primary" type="submit" form="log-result" disabled={!ok || save.isPending}>
+            Save result
+          </button>
+        </>
+      }
+    >
+      <form
+        id="log-result"
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (odd && !confirm(`${value} ${def!.unit} is outside the usual ${def!.min}–${def!.max}. Save it anyway?`)) return;
+          save.mutate();
+        }}
+      >
+        <label className="field">
+          Test
+          <select value={metric} onChange={(e) => setMetric(e.target.value)} required autoFocus>
+            <option value="">Choose…</option>
+            {METRIC_CATEGORIES.filter((c) => c.key !== "strength").map((c) => (
+              <optgroup key={c.key} label={c.label}>
+                {TEST_METRICS.filter((d) => d.category === c.key).map((d) => (
+                  <option key={d.key} value={d.key}>
+                    {d.label} ({d.unit})
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+          <label className="field" style={{ flex: 1, minWidth: 140 }}>
+            Result {def && <small>{def.unit}</small>}
+            <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value.replace(/[^\d.\-]/g, ""))} required />
+          </label>
+          <label className="field" style={{ flex: 1, minWidth: 160 }}>
+            Date
+            <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} required />
+          </label>
+        </div>
+        {odd && <p className="error-text" style={{ margin: 0 }}>That's outside the usual range for {def!.label.toLowerCase()} ({def!.min}–{def!.max} {def!.unit}). Check it before saving.</p>}
+        <p className="muted" style={{ margin: 0 }}>Saving keeps this open so you can log the next test.</p>
+      </form>
+    </Dialog>
   );
 }

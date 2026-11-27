@@ -21,7 +21,8 @@ interface Person {
   players: { playerId: string; relation: "self" | "guardian"; firstName: string; lastName: string }[];
   openLink: { purpose: string; expiresAt: string } | null;
 }
-type Link = { path: string; purpose: "invite" | "reset"; expiresAt: string };
+export type WelcomeLink = { path: string; purpose: "invite" | "reset"; expiresAt: string };
+type Link = WelcomeLink;
 
 const ROLE_HELP: Record<string, string> = {
   admin: "Everything, including people and league setup",
@@ -134,16 +135,9 @@ export function PeoplePage() {
   );
 }
 
-function LinkDialog({ value, onClose }: { value: { person: { name: string; email: string }; link: Link } | null; onClose: () => void }) {
-  const { toast } = useSession();
+export function LinkDialog({ value, onClose }: { value: { person: { name: string; email: string }; link: Link } | null; onClose: () => void }) {
   if (!value) return null;
-  const url = `${window.location.origin}${value.link.path}`;
   const invite = value.link.purpose === "invite";
-  const first = value.person.name.split(" ")[0];
-  const subject = invite ? "Your Great Lake Canadians account" : "Reset your Great Lake Canadians password";
-  const body = invite
-    ? `Hi ${first},\n\nHere's your link to set up your Great Lake Canadians account, for player development, game video and profiles:\n\n${url}\n\nOpen it and choose a password. The link works once and expires in 14 days.`
-    : `Hi ${first},\n\nHere's a link to choose a new password:\n\n${url}\n\nIt works once and expires in 3 days.`;
   return (
     <Dialog
       open
@@ -155,26 +149,41 @@ function LinkDialog({ value, onClose }: { value: { person: { name: string; email
         </button>
       }
     >
-      <div className="stack">
-        <p style={{ margin: 0 }}>
-          Send this link to {first}. It works once and expires {formatDateTime(value.link.expiresAt)}. You can always make a new one from the People page.
-        </p>
-        <div className="code" style={{ wordBreak: "break-all" }}>
-          {url}
-        </div>
-        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <button className="btn" type="button" onClick={() => void navigator.clipboard?.writeText(url).then(() => toast("Link copied"))}>
-            Copy link
-          </button>
-          <a className="btn" href={`mailto:${value.person.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>
-            Email it
-          </a>
-          <a className="btn" href={`sms:?&body=${encodeURIComponent(body)}`}>
-            Text it
-          </a>
-        </div>
-      </div>
+      <LinkShare person={value.person} link={value.link} />
     </Dialog>
+  );
+}
+
+/** A welcome or reset link with ways to send it: copy, email or text. */
+export function LinkShare({ person, link, where = "the People page" }: { person: { name: string; email: string }; link: Link; where?: string }) {
+  const { toast } = useSession();
+  const url = `${window.location.origin}${link.path}`;
+  const invite = link.purpose === "invite";
+  const first = person.name.split(" ")[0];
+  const subject = invite ? "Your Great Lake Canadians account" : "Reset your Great Lake Canadians password";
+  const body = invite
+    ? `Hi ${first},\n\nHere's your link to set up your Great Lake Canadians account, for player development, game video and profiles:\n\n${url}\n\nOpen it and choose a password. The link works once and expires in 14 days.`
+    : `Hi ${first},\n\nHere's a link to choose a new password:\n\n${url}\n\nIt works once and expires in 3 days.`;
+  return (
+    <div className="stack">
+      <p style={{ margin: 0 }}>
+        Send this link to {first}. It works once and expires {formatDateTime(link.expiresAt)}. You can always make a new one from {where}.
+      </p>
+      <div className="code" style={{ wordBreak: "break-all" }}>
+        {url}
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button className="btn" type="button" onClick={() => void navigator.clipboard?.writeText(url).then(() => toast("Link copied"))}>
+          Copy link
+        </button>
+        <a className="btn" href={`mailto:${person.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>
+          Email it
+        </a>
+        <a className="btn" href={`sms:?&body=${encodeURIComponent(body)}`}>
+          Text it
+        </a>
+      </div>
+    </div>
   );
 }
 

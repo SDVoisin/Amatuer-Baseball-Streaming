@@ -21,6 +21,8 @@
  *   GET    /api/players/:id/program/progress     weekly load and each lift's history
  *   GET    /api/dev/program-load?teamId=         this week's load for every player
  *   GET    /api/alumni                           alumni, and former players who could be
+ *   POST   /api/alumni                           a new alumnus (and, with an email, their login)
+ *   POST   /api/alumni/:id/account               { email? }: create their login, or a fresh link
  *   PATCH  /api/players/:id/alumni               { alumni, alumniYear?, nowAt? }
  */
 import type { Readable } from "node:stream";
@@ -47,6 +49,7 @@ import {
 import { type AuthUser, HttpError, isStaff, linkedPlayerIds, requireRole, requireUser } from "../auth.js";
 import { schema as s } from "../db/client.js";
 import { readProgramWorkbook } from "../services/program-import.js";
+import { issueToken } from "./auth.js";
 import { ALUMNI } from "./development.js";
 
 const uuid = z.string().uuid();
@@ -523,6 +526,14 @@ export async function programRoutes(app: FastifyInstance) {
         where p.alumni_year is null and p.id not in (select player_id from current_players)
         group by p.id order by max(se.year) desc, p.last_name limit 200`)
     ).rows as { id: string; firstName: string; lastName: string; gradYear: number | null; lastSeason: number }[];
+    // Their own login, if they have one (relation "self"), for staff to see and re-send.
+    const accounts = ids.length
+      ? await db
+          .select({ playerId: s.userPlayers.playerId, userId: s.users.id, email: s.users.email, hasPassword: sql<boolean>`${s.users.passwordHash} is not null`, disabledAt: s.users.disabledAt, lastLoginAt: s.users.lastLoginAt })
+          .from(s.userPlayers)
+          .innerJoin(s.users, eq(s.users.id, s.userPlayers.userId))
+          .where(and(inArray(s.userPlayers.playerId, ids), eq(s.userPlayers.relation, "self")))
+      : [];
     return {
       alumni: alumni.map((p) => ({
         id: p.id,
@@ -539,9 +550,90 @@ export async function programRoutes(app: FastifyInstance) {
         lastActivity: last.find((x) => x.player_id === p.id)?.d ?? null,
         entries: last.find((x) => x.player_id === p.id)?.n ?? 0,
         metrics: Object.fromEntries(latest.filter((m) => m.player_id === p.id).map((m) => [m.metric, { value: m.value, date: m.date }])),
+        account: (() => {
+          const a = accounts.find((x) => x.playerId === p.id);
+          return a ? { email: a.email, status: a.disabledAt ? "off" : a.hasPassword ? "active" : "invited", lastLoginAt: a.lastLoginAt } : null;
+        })(),
       })),
       suggestions,
     };
+  });
+
+  /**
+   * Give an alumnus their own login: a player account linked only to them, with a one-time welcome
+   * link to send. Staff can do this for alumni (not other players: those accounts are the admin's
+   * call on the People page). With an account already there, it's a fresh link.
+   */
+  async function alumniAccount(staffId: string, playerId: string, name: string, email: string | undefined) {
+    const [existing] = await db
+      .select({ id: s.users.id, hasPassword: sql<boolean>`${s.users.passwordHash} is not null`, disabledAt: s.users.disabledAt, email: s.users.email })
+      .from(s.userPlayers)
+      .innerJoin(s.users, eq(s.users.id, s.userPlayers.userId))
+      .where(and(eq(s.userPlayers.playerId, playerId), eq(s.userPlayers.relation, "self")));
+    if (existing) {
+      if (existing.disabledAt) throw new HttpError(409, "Their account is switched off; an admin can switch it back on under People");
+      return { email: existing.email, link: await issueToken(db, existing.id, existing.hasPassword ? "reset" : "invite", staffId) };
+    }
+    if (!email) throw new HttpError(400, "Enter their email to create a login");
+    const lower = email.toLowerCase();
+    const [taken] = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.email, lower));
+    if (taken) throw new HttpError(409, "Someone already has an account with that email");
+    const [u] = await db.insert(s.users).values({ email: lower, name, role: "player" }).returning({ id: s.users.id });
+    await db.insert(s.userPlayers).values({ userId: u!.id, playerId, relation: "self" });
+    return { email: lower, link: await issueToken(db, u!.id, "invite", staffId) };
+  }
+
+  const alumnusBody = z.object({
+    firstName: z.string().trim().min(1).max(60),
+    lastName: z.string().trim().min(1).max(60),
+    alumniYear: z.number().int().min(1990).max(2100),
+    nowAt: z.string().trim().max(120).nullish(),
+    gradYear: z.number().int().min(1990).max(2100).nullish(),
+    primaryPosition: z.string().trim().max(4).nullish(),
+    bats: z.enum(["L", "R", "S"]).nullish(),
+    throws: z.enum(["L", "R"]).nullish(),
+    heightIn: z.number().int().min(48).max(90).nullish(),
+    weightLb: z.number().int().min(80).max(350).nullish(),
+    hometown: z.string().trim().max(120).nullish(),
+    email: z.string().trim().email().max(200).optional(),
+  });
+
+  app.post("/api/alumni", async (req) => {
+    const user = staff(req);
+    const body = alumnusBody.parse(req.body);
+    if (body.email) {
+      const [taken] = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.email, body.email.toLowerCase()));
+      if (taken) throw new HttpError(409, "Someone already has an account with that email");
+    }
+    const [player] = await db
+      .insert(s.players)
+      .values({
+        firstName: body.firstName,
+        lastName: body.lastName,
+        alumniYear: body.alumniYear,
+        nowAt: body.nowAt || null,
+        gradYear: body.gradYear ?? null,
+        primaryPosition: body.primaryPosition?.toUpperCase() || null,
+        positions: body.primaryPosition ? [body.primaryPosition.toUpperCase()] : null,
+        bats: body.bats ?? null,
+        throws: body.throws ?? null,
+        heightIn: body.heightIn ?? null,
+        weightLb: body.weightLb ?? null,
+        hometown: body.hometown || null,
+      })
+      .returning({ id: s.players.id });
+    const account = body.email ? await alumniAccount(user.id, player!.id, `${body.firstName} ${body.lastName}`, body.email) : null;
+    return { id: player!.id, account };
+  });
+
+  app.post("/api/alumni/:id/account", async (req) => {
+    const user = staff(req);
+    const { id } = idParam.parse(req.params);
+    const { email } = z.object({ email: z.string().trim().email().max(200).optional() }).parse(req.body ?? {});
+    const [p] = await db.select().from(s.players).where(eq(s.players.id, id));
+    if (!p) throw new HttpError(404, "Player not found");
+    if (p.alumniYear == null) throw new HttpError(409, "Only alumni logins can be made here; an admin adds other people under People");
+    return alumniAccount(user.id, id, `${p.firstName} ${p.lastName}`, email);
   });
 
   app.patch("/api/players/:id/alumni", async (req) => {

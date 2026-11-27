@@ -267,7 +267,8 @@ function VideoTab({ playerId, playerName, isPitcher, hasBatting }: { playerId: s
   // ?show=uploads opens straight onto uploaded video.
   const [search] = useSearchParams();
   const [mode, setMode] = useState<"batting" | "pitching" | "defense" | "development">(
-    search.get("show") === "uploads" ? "development" : hasBatting || !isPitcher ? "batting" : "pitching",
+    // No game stats (alumni, new players): their uploaded video is all there is.
+    search.get("show") === "uploads" || (!hasBatting && !isPitcher) ? "development" : hasBatting ? "batting" : "pitching",
   );
   const params: Record<string, string> =
     mode === "batting"

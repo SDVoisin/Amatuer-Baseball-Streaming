@@ -810,3 +810,47 @@ describe("training programs and alumni", () => {
     expect((await app.inject({ method: "GET", url: "/api/dev/roster", headers: coach })).json().teams.some((t: { id: string }) => t.id === "alumni")).toBe(false);
   });
 });
+
+describe("creating alumni", () => {
+  it("creates an alumnus with their own login, and staff track their numbers", async () => {
+    const coach = await login("coach@example.com");
+    const made = await app.inject({
+      method: "POST",
+      url: "/api/alumni",
+      headers: coach,
+      payload: { firstName: "Owen", lastName: "Caissie", alumniYear: 2021, nowAt: "Miami Marlins", primaryPosition: "of", bats: "L", throws: "R", email: "Owen.Alum@example.com" },
+    });
+    expect(made.statusCode, made.body).toBe(200);
+    const { id, account } = made.json();
+    expect(account).toMatchObject({ email: "owen.alum@example.com", link: { purpose: "invite" } });
+
+    // They set a password from the welcome link and land on their own profile.
+    const token = account.link.path.split("/").pop();
+    const set = await app.inject({ method: "POST", url: `/api/auth/links/${token}`, payload: { password: "alumni-pass-123" } });
+    expect(set.statusCode, set.body).toBe(200);
+    const alum = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email: "owen.alum@example.com", password: "alumni-pass-123" } });
+    const alumHeaders = { cookie: alum.headers["set-cookie"] as string };
+    expect((await app.inject({ method: "GET", url: "/api/auth/me", headers: alumHeaders })).json().playerIds).toEqual([id]);
+    expect((await app.inject({ method: "GET", url: `/api/players/${id}/profile`, headers: alumHeaders })).statusCode).toBe(200);
+
+    // Staff log their numbers like anyone else's.
+    const metric = await app.inject({ method: "POST", url: `/api/players/${id}/metrics`, headers: coach, payload: { measuredOn: "2026-11-20", metric: "exit_velo_mph", value: 104.2, unit: "mph" } });
+    expect(metric.statusCode, metric.body).toBe(200);
+    const list = (await app.inject({ method: "GET", url: "/api/alumni", headers: coach })).json();
+    const row = list.alumni.find((a: { id: string }) => a.id === id);
+    expect(row).toMatchObject({ nowAt: "Miami Marlins", primaryPosition: "OF", account: { status: "active" }, metrics: { exit_velo_mph: { value: 104.2 } } });
+    expect((await app.inject({ method: "GET", url: "/api/dev/roster", headers: coach })).json().players.find((p: { id: string }) => p.id === id).teamId).toBe("alumni");
+
+    // A fresh link for someone who already has a login is a password reset.
+    expect((await app.inject({ method: "POST", url: `/api/alumni/${id}/account`, headers: coach, payload: {} })).json().link.purpose).toBe("reset");
+    // The same email can't make a second account.
+    expect((await app.inject({ method: "POST", url: "/api/alumni", headers: coach, payload: { firstName: "A", lastName: "B", alumniYear: 2022, email: "owen.alum@example.com" } })).statusCode).toBe(409);
+  });
+
+  it("only makes logins for alumni", async () => {
+    const coach = await login("coach@example.com");
+    const current = (await db.execute(sql`select id from players where alumni_year is null limit 1`)).rows[0]!.id as string;
+    expect((await app.inject({ method: "POST", url: `/api/alumni/${current}/account`, headers: coach, payload: { email: "nope@example.com" } })).statusCode).toBe(409);
+    expect((await app.inject({ method: "POST", url: "/api/alumni", headers: await login("player@example.com"), payload: { firstName: "A", lastName: "B", alumniYear: 2022 } })).statusCode).toBe(403);
+  });
+});

@@ -4119,3 +4119,43 @@ table.stats tr.unlogged td.muted {
   color: #b4b4bd;
   font-style: italic;
 }
+.alumni-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s3);
+}
+.alumni-form .span-2 {
+  grid-column: 1 / -1;
+}
+.alumni-form .field small {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.login-box {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  padding: var(--s2) var(--s3) var(--s3);
+  display: grid;
+  gap: var(--s2);
+}
+.login-box legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+.track-links {
+  display: inline-flex;
+  gap: 10px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.next-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s2);
+}
+@media (max-width: 560px) {
+  .alumni-form,
+  .next-steps {
+    grid-template-columns: 1fr;
+  }
+}

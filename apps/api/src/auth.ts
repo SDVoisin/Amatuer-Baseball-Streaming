@@ -144,6 +144,8 @@ export async function assertCanViewPlayer(db: Db, user: AuthUser, playerId: stri
       .where(and(eq(s.rosterEntries.playerId, playerId), inArray(s.rosterEntries.teamId, teams)));
     if (r) return;
   }
+  // A player (or their parent) can always see their own profile, team or not: alumni have none.
+  if ((await linkedPlayerIds(db, user.id)).includes(playerId)) return;
   throw new HttpError(403, "You don't have access to this player");
 }
 
