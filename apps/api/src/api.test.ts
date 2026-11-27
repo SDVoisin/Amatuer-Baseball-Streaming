@@ -854,3 +854,21 @@ describe("creating alumni", () => {
     expect((await app.inject({ method: "POST", url: "/api/alumni", headers: await login("player@example.com"), payload: { firstName: "A", lastName: "B", alumniYear: 2022 } })).statusCode).toBe(403);
   });
 });
+
+describe("editing a profile", () => {
+  it("lets staff, the player and their parent edit, and nobody else", async () => {
+    const coach = await login("coach@example.com");
+    const player = await login("player@example.com");
+    const me = (await app.inject({ method: "GET", url: "/api/auth/me", headers: player })).json();
+    const id = me.playerIds[0] as string;
+    const edit = await app.inject({ method: "PATCH", url: `/api/players/${id}`, headers: coach, payload: { heightIn: 74, weightLb: 192, primaryPosition: "SS", positions: ["SS", "2B", "RHP"] } });
+    expect(edit.statusCode, edit.body).toBe(200);
+    expect(edit.json().player).toMatchObject({ heightIn: 74, weightLb: 192, primaryPosition: "SS", positions: ["SS", "2B", "RHP"] });
+    // The player fixes their own height; clearing a field sets it empty.
+    const own = await app.inject({ method: "PATCH", url: `/api/players/${id}`, headers: player, payload: { heightIn: 75, weightLb: null } });
+    expect(own.json().player).toMatchObject({ heightIn: 75, weightLb: null });
+    const other = (await db.execute(sql`select id from players where id <> ${id} limit 1`)).rows[0]!.id as string;
+    expect((await app.inject({ method: "PATCH", url: `/api/players/${other}`, headers: player, payload: { heightIn: 80 } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "PATCH", url: `/api/players/${id}`, headers: coach, payload: { heightIn: 20 } })).statusCode).toBe(400);
+  });
+});

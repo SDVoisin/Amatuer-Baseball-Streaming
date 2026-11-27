@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
 import { PlayerTesting, PlayerTrackman } from "./PlayerDev";
 import { PlayerUploads } from "./PlayerUploads";
+import { EditPlayerDialog } from "../components/EditPlayerDialog";
 import { PastStatLines } from "./dev/PastStats";
 import { DisciplineTab } from "./PlayerDiscipline";
 import { PlayerWorkouts } from "./PlayerWorkouts";
@@ -18,6 +19,9 @@ export function PlayerPage() {
   const { can, me } = useSession();
   // Workouts: staff, and the player themselves or their parent.
   const canWorkouts = can.coach || Boolean(me?.playerIds.includes(id));
+  // Staff edit anyone; a player their own profile, a parent their child's.
+  const canEdit = can.coach || Boolean(me?.playerIds.includes(id));
+  const [editing, setEditing] = useState(false);
   const q = useQuery({ queryKey: ["profile", id], queryFn: () => api<Profile>(`/api/players/${id}/profile`) });
   if (q.error) return <main className="page"><p className="error-text">{(q.error as Error).message}</p></main>;
   if (!q.data) return <main className="page"><p className="muted">Loading profile…</p></main>;
@@ -65,7 +69,13 @@ export function PlayerPage() {
             )}
           </div>
         </div>
+        {canEdit && (
+          <button className="btn small profile-edit" type="button" onClick={() => setEditing(true)}>
+            Edit profile
+          </button>
+        )}
       </div>
+      {editing && <EditPlayerDialog d={d} onClose={() => setEditing(false)} />}
       <nav className="tabs" aria-label="Profile sections">
         <NavLink end to={`/players/${id}`}>Overview</NavLink>
         {canWorkouts && <NavLink to={`/players/${id}/workouts`}>Workouts</NavLink>}
