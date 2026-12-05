@@ -872,3 +872,41 @@ describe("editing a profile", () => {
     expect((await app.inject({ method: "PATCH", url: `/api/players/${id}`, headers: coach, payload: { heightIn: 20 } })).statusCode).toBe(400);
   });
 });
+
+describe("biomechanics analyses", () => {
+  it("saves, lists, adjusts and keeps them staff-only", async () => {
+    const { encodeTrack, POSE_POINTS } = await import("@diamond/shared");
+    const coach = await login("coach@example.com");
+    const player = await login("player@example.com");
+    const playerId = (await app.inject({ method: "GET", url: "/api/auth/me", headers: player })).json().playerIds[0] as string;
+    const frames = 12;
+    const track = encodeTrack({
+      times: Array.from({ length: frames }, (_, i) => i * (1000 / 240)),
+      aspect: 16 / 9,
+      img: Array.from({ length: frames }, () => POSE_POINTS.map(() => ({ x: 0.5, y: 0.5 }))),
+      world: Array.from({ length: frames }, () => POSE_POINTS.map(() => ({ x: 0, y: 0, z: 0 }))),
+    });
+    const body = { playerId, movement: "pitch", side: "R", recordedOn: "2026-12-04", fps: 240, track, events: { legLift: 1, footPlant: 6, release: 9 }, metrics: { strideLengthPct: 82.4, separationFP: 41 } };
+    const made = await app.inject({ method: "POST", url: "/api/biomech", headers: coach, payload: body });
+    expect(made.statusCode, made.body).toBe(200);
+    const id = made.json().id as string;
+
+    const list = (await app.inject({ method: "GET", url: `/api/biomech?playerId=${playerId}`, headers: coach })).json();
+    expect(list.analyses[0]).toMatchObject({ id, movement: "pitch", metrics: { strideLengthPct: 82.4 } });
+    expect(list.analyses[0].track).toBeUndefined();
+    const one = (await app.inject({ method: "GET", url: `/api/biomech/${id}`, headers: coach })).json();
+    expect(one.analysis.track.times).toHaveLength(frames);
+
+    const moved = await app.inject({ method: "PATCH", url: `/api/biomech/${id}`, headers: coach, payload: { events: { legLift: 1, footPlant: 7, release: 9 }, metrics: { strideLengthPct: 83 } } });
+    expect(moved.statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: `/api/biomech/${id}`, headers: coach })).json().analysis.events.footPlant).toBe(7);
+
+    expect((await app.inject({ method: "PATCH", url: `/api/biomech/${id}`, headers: coach, payload: { events: { contact: 3 } } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "PATCH", url: `/api/biomech/${id}`, headers: coach, payload: { events: { release: 40 } } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/api/biomech", headers: coach, payload: { ...body, track: { ...track, data: "!!" } } })).statusCode).toBe(400);
+    // Development data: not for players or parents.
+    expect((await app.inject({ method: "GET", url: `/api/biomech/${id}`, headers: player })).statusCode).toBe(403);
+    expect((await app.inject({ method: "POST", url: "/api/biomech", headers: player, payload: body })).statusCode).toBe(403);
+    expect((await app.inject({ method: "DELETE", url: `/api/biomech/${id}`, headers: coach })).statusCode).toBe(200);
+  });
+});

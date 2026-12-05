@@ -44,6 +44,7 @@ function useDestinations() {
     ? [
         { to: "/compare", label: "Compare videos", icon: "compare", hint: "Two swings or deliveries side by side, in slow motion" },
         { to: "/dev/program", label: "Program", icon: "strength", hint: "Training programs, weekly load and RPE" },
+        { to: "/dev/biomech", label: "Biomechanics", icon: "development", hint: "Motion analysis of pitchers and hitters from video" },
         { to: "/dev/testing", label: "Testing", icon: "testing", hint: "Development" },
         { to: "/dev/stats", label: "Past stats", icon: "playlists", hint: "Past seasons' GameChanger team stats" },
         { to: "/dev/strength", label: "Strength", icon: "strength", hint: "Development" },

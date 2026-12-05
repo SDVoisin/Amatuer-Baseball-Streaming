@@ -951,3 +951,40 @@ export const programSessions = pgTable(
     index("program_sessions_player_date").on(t.playerId, t.date),
   ],
 );
+
+// ─── Biomechanics ───────────────────────────────────────────────────────────
+
+/**
+ * A markerless biomechanics analysis of one pitch or swing: the body landmarks tracked from video
+ * (in the browser), the key moments and the metrics. See packages/shared/src/biomech.ts.
+ */
+export const biomechAnalyses = pgTable(
+  "biomech_analyses",
+  {
+    id: id(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    devVideoId: uuid("dev_video_id").references(() => devVideos.id, { onDelete: "set null" }),
+    /** pitch | swing */
+    movement: text("movement").notNull(),
+    /** Throwing hand, or the side they bat from. */
+    side: text("side").notNull(),
+    /** Where the camera was: side | back | front. */
+    view: text("view").notNull().default("side"),
+    recordedOn: date("recorded_on").notNull(),
+    title: text("title"),
+    notes: text("notes"),
+    fps: doublePrecision("fps").notNull(),
+    /** { times, aspect, data }: the tracked landmarks, packed. */
+    track: jsonb("track").notNull(),
+    /** Frame index of each key moment. */
+    events: jsonb("events").notNull(),
+    metrics: jsonb("metrics").notNull(),
+    model: text("model").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("biomech_player_date").on(t.playerId, t.recordedOn)],
+);

@@ -10,3 +10,4 @@ apps/api/storage/
 
 # OCR engine files, copied from node_modules by apps/web/scripts/copy-ocr.mjs
 apps/web/public/ocr/
+apps/web/public/pose/

@@ -59,7 +59,7 @@ const titleFromFile = (name: string) =>
     .slice(0, 120) || "Video";
 
 /** Queue files for upload, one after another. onCreated fires as each video record is made. */
-export async function queueUploads(playerId: string, files: File[], meta: UploadMeta, onChange: () => void) {
+export async function queueUploads(playerId: string, files: File[], meta: UploadMeta, onChange: () => void, onCreated?: (videoId: string, file: File) => void) {
   const batch = files.map((f, i) => ({ file: f, key: `${Date.now()}-${i}-${f.name}` }));
   items = [...items.filter((i) => i.state !== "done"), ...batch.map(({ file, key }) => ({ key, playerId, name: file.name, videoId: null, pct: 0, state: "waiting" as const }))];
   emit();
@@ -70,6 +70,7 @@ export async function queueUploads(playerId: string, files: File[], meta: Upload
         body: { ...meta, filename: file.name, sizeBytes: file.size, title: files.length === 1 && meta.title ? meta.title : titleFromFile(file.name) },
       });
       update(key, { videoId: video.id });
+      onCreated?.(video.id, file);
       onChange();
       await sendChunks(`/api/dev-videos/${video.id}`, file, 0, (b) => update(key, { pct: Math.round((100 * b) / file.size) }));
       await api(`/api/dev-videos/${video.id}/complete`, { method: "POST" });

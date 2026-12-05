@@ -22,6 +22,7 @@ import { developmentRoutes } from "./routes/development.js";
 import { playerRoutes } from "./routes/players.js";
 import { playlistRoutes } from "./routes/playlists.js";
 import { shareRoutes } from "./routes/share.js";
+import { biomechRoutes } from "./routes/biomech.js";
 import { programRoutes } from "./routes/programs.js";
 import { statSheetRoutes } from "./routes/statsheets.js";
 
@@ -97,14 +98,15 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
         "Content-Security-Policy",
         [
           "default-src 'self'",
-          // The TrackMan screenshot reader runs its text recognizer as WebAssembly.
+          // The TrackMan screenshot reader and the biomechanics body tracker run as WebAssembly.
           "script-src 'self' 'wasm-unsafe-eval'",
           "img-src 'self' data: blob:",
           "media-src 'self' blob:",
           "worker-src 'self' blob:",
           // The score-bug overlay page uses a style element.
           "style-src 'self' 'unsafe-inline'",
-          "connect-src 'self'",
+          // Google's copy of the body-tracking model, only if this server's own copy is missing.
+          "connect-src 'self' https://storage.googleapis.com",
           "frame-ancestors 'none'",
           "base-uri 'self'",
           "form-action 'self'",
@@ -137,6 +139,7 @@ export async function buildApp(deps: AppDeps, opts: { logger?: boolean } = {}) {
   await app.register(developmentRoutes);
   await app.register(statSheetRoutes);
   await app.register(programRoutes);
+  await app.register(biomechRoutes);
   await app.register(mediaRoutes);
 
   // Production: serve the built web app, with client-side routes falling back to index.html.

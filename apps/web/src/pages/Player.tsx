@@ -7,6 +7,7 @@ import { EditPlayerDialog } from "../components/EditPlayerDialog";
 import { PastStatLines } from "./dev/PastStats";
 import { DisciplineTab } from "./PlayerDiscipline";
 import { PlayerWorkouts } from "./PlayerWorkouts";
+import { PlayerBiomech } from "./dev/Biomech";
 import { type Clip, type PlaylistT, type Profile, api, qs } from "../api";
 import { ClipPlaylist } from "../components/ClipPlaylist";
 import { Dialog } from "../components/Dialog";
@@ -80,6 +81,7 @@ export function PlayerPage() {
         <NavLink end to={`/players/${id}`}>Overview</NavLink>
         {canWorkouts && <NavLink to={`/players/${id}/workouts`}>Workouts</NavLink>}
         {can.coach && <NavLink to={`/players/${id}/testing`}>Testing & strength</NavLink>}
+        {can.coach && <NavLink to={`/players/${id}/biomech`}>Biomechanics</NavLink>}
         {can.coach && <NavLink to={`/players/${id}/trackman`}>TrackMan</NavLink>}
         <NavLink to={`/players/${id}/video`}>Video</NavLink>
         <NavLink to={`/players/${id}/games`}>Game log</NavLink>
@@ -91,6 +93,7 @@ export function PlayerPage() {
         <Route index element={<Overview d={d} />} />
         {canWorkouts && <Route path="workouts" element={<PlayerWorkouts playerId={id} />} />}
         {can.coach && <Route path="testing" element={<PlayerTesting playerId={id} />} />}
+        {can.coach && <Route path="biomech" element={<PlayerBiomech playerId={id} />} />}
         {can.coach && <Route path="trackman" element={<PlayerTrackman playerId={id} />} />}
         <Route path="development" element={<Navigate to={`/players/${id}/testing`} replace />} />
         <Route path="video" element={<VideoTab playerId={id} playerName={`${d.player.firstName} ${d.player.lastName}`} isPitcher={isPitcher} hasBatting={Boolean(d.batting)} />} />

@@ -4200,3 +4200,304 @@ table.stats tr.unlogged td.muted {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ─── Biomechanics ──────────────────────────────────────────── */
+.seg-field {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.seg-field legend {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.file-btn {
+  cursor: pointer;
+}
+.bio-preview {
+  margin-top: var(--s3);
+  display: grid;
+  gap: var(--s3);
+}
+.bio-preview video {
+  width: 100%;
+  max-height: 62vh;
+  background: #000;
+  border-radius: var(--radius-panel);
+}
+.bio-trim {
+  display: grid;
+  gap: var(--s2);
+}
+.bio-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex-wrap: wrap;
+}
+.bio-progress progress {
+  flex: 1;
+  min-width: 200px;
+  height: 10px;
+  accent-color: var(--signal);
+}
+.bio-review {
+  display: grid;
+  gap: var(--s3);
+}
+.bio-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+.bio-player {
+  display: grid;
+  gap: 6px;
+}
+.bio-stage {
+  position: relative;
+  background: #000;
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+}
+.bio-stage video,
+.bio-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.bio-stage canvas {
+  pointer-events: none;
+}
+.bio-frame {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  font: 600 12px/1 var(--font);
+  color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+.bio-timeline {
+  position: relative;
+  padding-bottom: 18px;
+}
+.bio-timeline input[type="range"] {
+  width: 100%;
+  accent-color: var(--signal);
+}
+.bio-ticks span {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.bio-ticks span::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  width: 2px;
+  height: 8px;
+  background: var(--signal);
+}
+.bio-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.bio-events {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.bio-event {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.bio-curves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--s3);
+}
+.curve-title {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.curve-legend {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.curve-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.bio-metrics {
+  display: grid;
+  gap: var(--s3);
+}
+.bio-tier h4 {
+  margin: 0 0 6px;
+  display: grid;
+  gap: 2px;
+}
+.bio-tier h4 small {
+  font-weight: 400;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.tier-badge {
+  justify-self: start;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.tier-badge.high {
+  background: #dff3e5;
+  color: #0a5427;
+}
+.tier-badge.medium {
+  background: #fff1d6;
+  color: #7a4b00;
+}
+.tier-badge.low {
+  background: #eeeef1;
+  color: #4a4a55;
+}
+.bio-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+.bio-metric {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  padding: 8px 10px;
+}
+.bio-tier.high .bio-metric {
+  border-left: 3px solid #2e9d4f;
+}
+.bio-tier.medium .bio-metric {
+  border-left: 3px solid #e0a100;
+}
+.bio-tier.low .bio-metric {
+  border-left: 3px solid #b8b8c0;
+}
+.bio-metric-label {
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.25;
+}
+.bio-metric-value {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1.1;
+}
+.bio-metric-value small {
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.bio-metric-compare {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.bio-metric-compare .up {
+  color: #0a5427;
+}
+.bio-metric-compare .down {
+  color: var(--danger);
+}
+.bio-metric-help {
+  display: none;
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+.bio-metric:hover .bio-metric-help,
+.bio-metric:focus-within .bio-metric-help {
+  display: block;
+}
+.bio-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s3);
+}
+.bio-save {
+  display: flex;
+  gap: var(--s3);
+  align-items: end;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--rule);
+  padding-top: var(--s3);
+}
+.capture-tips {
+  margin-top: var(--s4);
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  padding: var(--s2) var(--s3);
+}
+.capture-tips summary {
+  cursor: pointer;
+}
+.capture-tips ul {
+  margin: 8px 0 4px;
+  padding-left: 20px;
+  line-height: 1.55;
+  max-width: 75ch;
+}
+@media (max-width: 900px) {
+  .bio-layout,
+  .bio-compare {
+    grid-template-columns: 1fr;
+  }
+  .bio-events {
+    margin-left: 0;
+  }
+}
+.side-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  border-color: var(--signal);
+}
+.bio-timeline {
+  padding-bottom: 32px;
+}
+.bio-ticks span.low {
+  bottom: -14px;
+}
+.bio-ticks span.low::before {
+  top: -24px;
+  height: 22px;
+}

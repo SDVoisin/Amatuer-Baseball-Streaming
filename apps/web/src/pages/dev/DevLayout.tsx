@@ -8,6 +8,7 @@ import { useSession } from "../../session";
 import { DisciplinePage } from "./Discipline";
 import { PastStatsPage, StatSheetPage } from "./PastStats";
 import { ProgramEditor, ProgramsPage } from "./Programs";
+import { AnalysisPage, BiomechPage, ComparePage, NewAnalysisPage } from "./Biomech";
 import { DevOverview } from "./Overview";
 import { StrengthPage } from "./Strength";
 import { TestEventPage, TestingPage } from "./Testing";
@@ -28,6 +29,7 @@ export function DevelopmentPage() {
         <NavLink to="/dev/testing">Testing</NavLink>
         <NavLink to="/dev/program">Program</NavLink>
         <NavLink to="/dev/strength">Strength</NavLink>
+        <NavLink to="/dev/biomech">Biomechanics</NavLink>
         <NavLink to="/dev/trackman">TrackMan</NavLink>
         <NavLink to="/dev/discipline">Plate discipline</NavLink>
         <NavLink to="/dev/stats">Past stats</NavLink>
@@ -39,6 +41,10 @@ export function DevelopmentPage() {
         <Route path="program" element={<ProgramsPage />} />
         <Route path="program/:id" element={<ProgramEditor />} />
         <Route path="strength" element={<StrengthPage />} />
+        <Route path="biomech" element={<BiomechPage />} />
+        <Route path="biomech/new" element={<NewAnalysisPage />} />
+        <Route path="biomech/compare" element={<ComparePage />} />
+        <Route path="biomech/:id" element={<AnalysisPage />} />
         <Route path="trackman" element={<TrackmanPage />} />
         <Route path="trackman/new" element={<TmSessionForm />} />
         <Route path="trackman/:id" element={<TmSessionPage />} />
